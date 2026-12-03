@@ -328,13 +328,13 @@ test("system prompt: скиллы только метаданными, AGENTS.md
     agentsMd: [{ path: "AGENTS.md", content: "Пиши тесты." }],
     skills: [
       {
-        name: "marketplace-search",
-        description: "Поиск товаров",
+        name: "alice-home",
+        description: "Умный дом Алисы",
         path: "/s/SKILL.md",
       },
     ],
   });
   assert.match(prompt, /Инструкции из AGENTS.md\nПиши тесты\./);
-  assert.match(prompt, /- marketplace-search: Поиск товаров/);
+  assert.match(prompt, /- alice-home: Умный дом Алисы/);
   assert.doesNotMatch(prompt, /\/s\/SKILL.md/);
 });

@@ -26,12 +26,10 @@ import {
   InTimeSource,
   INTIME_DEFAULT_BASE_URL,
   INTIME_DEFAULT_GROUP_ID,
-  createBrowserRenderer,
+  createAliceClient,
   createCalDavCalendar,
-  createMarketplaceAdapter,
+  type AliceClient,
   type ExternalScheduleSource,
-  type MarketplaceAdapter,
-  type MarketplaceId,
   type PersonalCalendar,
 } from "@burmalda/integrations";
 import { createBullReminderStore } from "@burmalda/queue";
@@ -48,8 +46,8 @@ import {
 import { createTracing, type Tracing } from "@burmalda/observability";
 import type { AppConfig, Logger } from "@burmalda/shared";
 import { AgentRuntime } from "./runtime";
+import { aliceTools } from "./tools/alice";
 import { calendarTools, scheduleTool } from "./tools/calendar";
-import { marketplaceSearchTool } from "./tools/marketplace";
 import { reminderTools } from "./tools/reminders";
 import { fetchUrlTool, webSearchTool } from "./tools/web";
 
@@ -133,8 +131,7 @@ export async function createRuntimeFromConfig(
   tools.register(shellTool({ getRunner, host: hostShell }));
   tools.register(listProcessesTool({ getRunner }));
   tools.register(openUrlTool({ open: openOnHost }));
-  const adapters = marketplaceAdapters(process.env.MARKETPLACES, log);
-  if (adapters.length) tools.register(marketplaceSearchTool(adapters));
+  for (const tool of aliceTools(aliceClientFromEnv())) tools.register(tool);
   tools.register(webSearchTool());
   tools.register(fetchUrlTool());
   const reminders = createBullReminderStore(config.redisUrl);
@@ -206,11 +203,12 @@ export async function createRuntimeFromConfig(
   };
 }
 
-const KNOWN_MARKETPLACES: readonly MarketplaceId[] = [
-  "yandex_market",
-  "ozon",
-  "wildberries",
-];
+function aliceClientFromEnv(): AliceClient | undefined {
+  const token = process.env.YANDEX_IOT_TOKEN?.trim();
+  if (!token) return undefined;
+  const baseUrl = process.env.YANDEX_IOT_BASE_URL?.trim();
+  return createAliceClient(baseUrl ? { token, baseUrl } : { token });
+}
 
 function calendarSources(): {
   personal?: PersonalCalendar;
@@ -237,24 +235,4 @@ function calendarSources(): {
         ? undefined
         : schedule;
   return { personal, external, schedule };
-}
-
-function marketplaceAdapters(
-  raw: string | undefined,
-  log: Logger,
-): MarketplaceAdapter[] {
-  const renderer = createBrowserRenderer();
-  const ids = (raw ?? KNOWN_MARKETPLACES.join(","))
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const adapters: MarketplaceAdapter[] = [];
-  for (const id of ids) {
-    if (!KNOWN_MARKETPLACES.includes(id as MarketplaceId)) {
-      log.warn({ marketplace: id }, "неизвестный маркетплейс в MARKETPLACES");
-      continue;
-    }
-    adapters.push(createMarketplaceAdapter(id as MarketplaceId, renderer));
-  }
-  return adapters;
 }

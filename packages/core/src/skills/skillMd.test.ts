@@ -65,9 +65,9 @@ test("встроенные навыки репозитория: метаданн
   const skills = await discoverSkills([dir]);
   const names = skills.map((skill) => skill.name);
   for (const name of [
+    "alice-home",
     "calendar",
     "github",
-    "marketplace-search",
     "reminders",
     "web-search",
   ]) {

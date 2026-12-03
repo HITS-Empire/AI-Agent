@@ -14,11 +14,11 @@ A пишет навыки и проверяет их на живой модел�
 
 ## Готово (A)
 
-| Инструмент                                                  | Где                                         | Назначение                                                                                      |
-| ----------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `remember`, `recall_memory`, `forget_memory`, `set_profile` | `packages/memory/src/tools.ts`              | Долговременная память и профиль                                                                 |
-| `marketplace_search`                                        | `packages/runtime/src/tools/marketplace.ts` | Поиск по Яндекс Маркету, Ozon и WB через сервис браузера; на капче/блокировке — в `unavailable` |
-| `mcp__<сервер>__<инструмент>`                               | `packages/core/src/mcp/client.ts`           | Инструменты MCP-серверов из `config/mcp.json`                                                   |
+| Инструмент                                                  | Где                                   | Назначение                                                                   |
+| ----------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------- |
+| `remember`, `recall_memory`, `forget_memory`, `set_profile` | `packages/memory/src/tools.ts`        | Долговременная память и профиль                                              |
+| `alice_devices`, `alice_command`                            | `packages/runtime/src/tools/alice.ts` | Умный дом Алисы: список устройств и базовые команды через api.iot.yandex.net |
+| `mcp__<сервер>__<инструмент>`                               | `packages/core/src/mcp/client.ts`     | Инструменты MCP-серверов из `config/mcp.json`                                |
 
 ## Готово (B)
 
@@ -99,10 +99,17 @@ Linux — `bash -lc`, macOS — `zsh -lc`, Windows — `pwsh -NoProfile -NonInte
 `SHELL_MODE=sandbox` (по умолчанию) — контейнер на сессию: `--network none`, `--read-only`, `--cap-drop ALL`, лимиты PID/RAM/CPU,
 монтируется только workspace, `.env` и `.secrets` закрыты пустым томом. Перед запуском команда проходит allowlist, включая тело `bash -c` / `bash -lc`.
 
-### Маркетплейсы
+### Алиса, умный дом (`skills/alice-home`)
 
-Адаптеры трёх площадок — `packages/integrations/src/marketplaces/{yandexMarket,ozon,wildberries}.ts`, список — `MARKETPLACES`
-в `.env`. Страницы открывает сервис `browser` (`infra/browser`, `docker-compose up -d browser`, `BROWSER_URL`):
-headless Chromium в отдельном контейнере, только публичный поиск трёх доменов, без входа и без stealth,
-одна страница на сайт за `BROWSER_MIN_INTERVAL_MS` (10 с). Парсеры проверяются на фикстурах в `marketplaces/fixtures`
-(у Ozon и WB выдача синтетическая — живую снять не удалось, страницы защиты настоящие).
+Клиент `packages/integrations/src/alice`: `GET /v1.0/user/info`, `POST /v1.0/devices/actions`,
+`POST /v1.0/groups/{id}/actions`, `POST /v1.0/scenarios/{id}/actions`. Токен — `YANDEX_IOT_TOKEN`
+(OAuth, права `iot:view` и `iot:control`), только в заголовке `Authorization`. Редиректы не следуются.
+Без токена оба инструмента отвечают, что дом не подключён.
+
+| Инструмент      | Аргументы                                                                                   | Результат                                           |
+| --------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `alice_devices` | —                                                                                           | JSON: комнаты, устройства, группы, сценарии         |
+| `alice_command` | `target`, `command` (`on`/`off`/`set`/`run`), `instance?`, `value?`, `kind?`, `capability?` | JSON с `ok` или список совпадений, если имя не одно |
+
+`alice_command` помечен `dangerous`: реестр спрашивает владельца до запроса. Имя сравнивается точно
+(без учёта регистра) с названием, псевдонимом или id. Умение, которого нет у устройства, не отправляется.
