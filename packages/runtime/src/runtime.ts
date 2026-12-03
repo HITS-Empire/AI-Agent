@@ -221,6 +221,23 @@ export class AgentRuntime {
     });
 
     try {
+      const context = new ContextManager({
+        llm: deps.llm,
+        model: deps.models.fast,
+        contextWindow: deps.context.window,
+        compactAt: deps.context.compactAt,
+        overheadTokens:
+          Math.ceil(JSON.stringify(deps.tools.specs()).length / 3) +
+          (deps.context.providerOverheadTokens ?? 0),
+        pinnedHead: 1,
+        tracer,
+        parentSpan: root,
+        usage: meter,
+        sessionId: input.sessionId,
+      });
+      const user: ChatMessage = { role: "user", content: input.text };
+      context.assertFits([user]);
+
       await deps.sessions.ensureSession(input.sessionId, input.ownerId);
       const [history, facts, profile, agentsMd, skills] = await Promise.all([
         deps.sessions.load(input.sessionId),
@@ -247,29 +264,14 @@ export class AgentRuntime {
         skills: skills ?? [],
         channel: input.channel,
       };
-      const user: ChatMessage = { role: "user", content: input.text };
-      const messages: ChatMessage[] = [
-        { role: "system", content: buildSystemPrompt(prompt) },
-        ...history,
-        user,
-      ];
+      const system: ChatMessage = {
+        role: "system",
+        content: buildSystemPrompt(prompt),
+      };
+      context.assertFits([system, user]);
+      const messages: ChatMessage[] = [system, ...history, user];
       await deps.sessions.append(input.sessionId, input.channel, user);
       const firstNew = messages.length - 1;
-
-      const context = new ContextManager({
-        llm: deps.llm,
-        model: deps.models.fast,
-        contextWindow: deps.context.window,
-        compactAt: deps.context.compactAt,
-        overheadTokens:
-          Math.ceil(JSON.stringify(deps.tools.specs()).length / 3) +
-          (deps.context.providerOverheadTokens ?? 0),
-        pinnedHead: 1,
-        tracer,
-        parentSpan: root,
-        usage: meter,
-        sessionId: input.sessionId,
-      });
 
       emit({ type: "status", taskId, text: "думаю…" });
       const result = await runAgent({
@@ -314,6 +316,12 @@ export class AgentRuntime {
             info.messagesAtLastRequest = undefined;
           }
           const compaction = await context.maybeCompact(current, info);
+          if (compaction) {
+            // После сокращения точное число токенов прошлого запроса устарело
+            info.lastPromptTokens = undefined;
+            info.messagesAtLastRequest = undefined;
+          }
+          context.assertFits(current, info);
           if (!compaction) return;
           compactions.push(compaction);
           if (compaction.kind === "summarized" && compaction.summary) {
@@ -322,9 +330,6 @@ export class AgentRuntime {
               compaction.summary,
               compaction.keptMessages,
             );
-            // точное число токенов прошлого запроса больше не соответствует истории
-            info.lastPromptTokens = undefined;
-            info.messagesAtLastRequest = undefined;
           }
           emit({
             type: "status",

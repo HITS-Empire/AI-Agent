@@ -85,6 +85,8 @@ const SUMMARY_SYSTEM_PROMPT = `Ты сжимаешь историю диалог
 Не выдумывай. Не пересказывай вежливости. Маркированный список, не длиннее 400 слов.`;
 
 const PRUNE_MARKER = "…[вывод инструмента сокращён при compaction]";
+const TRANSCRIPT_MARKER =
+  "\n…[часть истории не поместилась в запрос сводки]…\n";
 
 /**
  * Управление контекстным окном:
@@ -105,6 +107,16 @@ export class ContextManager {
 
   get threshold(): number {
     return Math.floor(this.options.contextWindow * this.options.compactAt);
+  }
+
+  /** Отклонить запрос, если после подсчёта контекста в окне не осталось места для ответа */
+  assertFits(messages: ChatMessage[], info?: StepInfo): void {
+    const tokens = contextTokens(messages, info, this.options.overheadTokens);
+    if (tokens >= this.options.contextWindow) {
+      throw new Error(
+        `Контекст превышает окно модели (≈${tokens} токенов при лимите ${this.options.contextWindow}). Разбейте запрос на части или сократите добавленный контекст.`,
+      );
+    }
   }
 
   async maybeCompact(
@@ -131,25 +143,25 @@ export class ContextManager {
 
     try {
       const pruned = this.prune(messages);
-      if (pruned > 0) {
-        const afterPrune = estimateTokens(messages);
-        if (afterPrune < this.threshold * 0.8) {
-          const result: CompactionResult = {
+      const prunedResult: CompactionResult | null = pruned
+        ? {
             tokensBefore,
-            tokensAfter: afterPrune,
+            tokensAfter: contextTokens(
+              messages,
+              undefined,
+              this.options.overheadTokens,
+            ),
             kind: "pruned",
             keptMessages: messages.length - this.pinnedHead,
             removedMessages: 0,
-          };
-          span.setAttributes({
-            "burmalda.compaction_kind": "pruned",
-            "burmalda.tokens_after": afterPrune,
-          });
-          return result;
-        }
-      }
+          }
+        : null;
 
-      const result = await this.summarize(messages, tokensBefore, span);
+      const result =
+        prunedResult && prunedResult.tokensAfter < this.threshold * 0.8
+          ? prunedResult
+          : ((await this.summarize(messages, tokensBefore, span)) ??
+            prunedResult);
       span.setAttributes({
         "burmalda.compaction_kind": result?.kind ?? "none",
         "burmalda.tokens_after": result?.tokensAfter,
@@ -221,6 +233,23 @@ export class ContextManager {
     const old = messages.slice(this.pinnedHead, cut);
     if (old.length === 0) return null;
 
+    const system = { role: "system", content: SUMMARY_SYSTEM_PROMPT } as const;
+    const user = { role: "user", content: "" } as const;
+    // Оставляем место для ответа и учитываем накладные расходы шлюза
+    const transcriptBudget =
+      (Math.floor(this.options.contextWindow * 0.9) -
+        contextTokens([system, user], undefined, this.options.overheadTokens)) *
+      3;
+    if (transcriptBudget <= TRANSCRIPT_MARKER.length) return null;
+    const transcript = renderTranscript(old);
+    const excerptLength = Math.floor(
+      (transcriptBudget - TRANSCRIPT_MARKER.length) / 2,
+    );
+    const content =
+      transcript.length <= transcriptBudget
+        ? transcript
+        : `${transcript.slice(0, excerptLength)}${TRANSCRIPT_MARKER}${transcript.slice(transcript.length - excerptLength)}`;
+
     const llm = tracedClient(
       this.options.llm,
       this.options.tracer ?? noopTracer,
@@ -228,10 +257,7 @@ export class ContextManager {
     );
     const response = await llm.chat({
       model: this.options.model,
-      messages: [
-        { role: "system", content: SUMMARY_SYSTEM_PROMPT },
-        { role: "user", content: renderTranscript(old) },
-      ],
+      messages: [system, { ...user, content }],
       user: this.options.sessionId,
       metadata: { tags: ["burmalda", "compaction"] },
     });
@@ -247,7 +273,11 @@ export class ContextManager {
 
     return {
       tokensBefore,
-      tokensAfter: estimateTokens(messages),
+      tokensAfter: contextTokens(
+        messages,
+        undefined,
+        this.options.overheadTokens,
+      ),
       kind: "summarized",
       summary,
       keptMessages: messages.length - this.pinnedHead - 1,

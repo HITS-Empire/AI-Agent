@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   collectAgentsMd,
+  estimateTokens,
   FakeLlmClient,
   fsTools,
   shellTool,
@@ -246,6 +247,63 @@ test("compaction: старая часть заменяется сводкой и
     .at(-1)!;
   assert.ok(lastMain.messages[1]!.content!.startsWith(SUMMARY_PREFIX));
   assert.ok(lastMain.messages.length <= 6);
+});
+
+test("запрос больше окна отклоняется до вызова модели и не мешает следующей задаче", async () => {
+  const llm = new FakeLlmClient([{ text: "Короткий ответ" }]);
+  const { runtime, sessions } = setup(llm, {
+    context: { window: 2_000, compactAt: 0.7 },
+  });
+  const events: AgentEvent[] = [];
+
+  await assert.rejects(
+    runtime.run(task("длинный фрагмент ".repeat(500)), {
+      onEvent: (event) => events.push(event),
+    }),
+    /Контекст превышает окно модели/,
+  );
+  assert.equal(events.at(-1)?.type, "error");
+  assert.equal(llm.requests.length, 0);
+  assert.deepEqual(await sessions.load("owner:main"), []);
+  assert.equal(
+    (await runtime.run(task("Короткий вопрос"))).text,
+    "Короткий ответ",
+  );
+});
+
+test("старое сообщение за пределами окна сворачивается, новая задача сохраняется целиком", async () => {
+  const window = 2_000;
+  const latest = "Что осталось по задаче?";
+  const llm = new FakeLlmClient([
+    (request) => {
+      assert.match(request.messages[0]?.content ?? "", /сжимаешь историю/);
+      assert.ok(estimateTokens(request.messages) < window);
+      assert.match(request.messages[1]?.content ?? "", /начало.*конец/s);
+      return { text: "Сводка старой задачи" };
+    },
+    (request) => {
+      assert.ok(estimateTokens(request.messages) < window);
+      assert.equal(request.messages.at(-1)?.content, latest);
+      return { text: "Продолжаю" };
+    },
+  ]);
+  const { runtime, sessions } = setup(llm, {
+    context: { window, compactAt: 0.7 },
+  });
+  await sessions.append("owner:main", "cli", {
+    role: "user",
+    content: `начало ${"длинная история ".repeat(1000)} конец`,
+  });
+  await sessions.append("owner:main", "cli", {
+    role: "assistant",
+    content: "Принял",
+  });
+
+  assert.equal((await runtime.run(task(latest))).text, "Продолжаю");
+  assert.deepEqual(
+    (await sessions.load("owner:main")).map((message) => message.content),
+    [`${SUMMARY_PREFIX}\nСводка старой задачи`, latest, "Продолжаю"],
+  );
 });
 
 test("задачи одной сессии выполняются по очереди", async () => {

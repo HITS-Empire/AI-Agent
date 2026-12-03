@@ -77,12 +77,12 @@ test("сводка при compaction — отдельный спан llm.chat п
   const context = new ContextManager({
     llm: new FakeLlmClient([{ text: "- сводка" }]),
     model: "burmalda-fast",
-    contextWindow: 100,
+    contextWindow: 600,
     compactAt: 0.5,
     keepRecent: 1,
     tracer: tracing.tracer,
   });
-  const long = "x".repeat(300);
+  const long = "x".repeat(1000);
   const messages: ChatMessage[] = [
     { role: "system", content: "s" },
     { role: "user", content: long },
