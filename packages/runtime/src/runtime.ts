@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import {
   ContextManager,
   McpClient,
@@ -74,8 +74,13 @@ export interface RuntimeDeps {
   ) => Promise<string[]>;
   /** Корень файловых инструментов. По умолчанию WORKSPACE_DIR или cwd. */
   workspaceRoot?: string;
-  /** AGENTS.md и скиллы (часть B). Ошибки не роняют задачу. */
-  instructions?: () => Promise<Array<{ path: string; content: string }>>;
+  /**
+   * AGENTS.md и скиллы (часть B). Аргумент — каталог задачи внутри workspace.
+   * Ошибки не роняют задачу.
+   */
+  instructions?: (
+    cwd: string,
+  ) => Promise<Array<{ path: string; content: string }>>;
   skills?: () => Promise<
     Array<{ name: string; description: string; path: string }>
   >;
@@ -101,6 +106,8 @@ export interface TaskInput {
   ownerId: string;
   channel: Channel;
   taskId?: string;
+  /** Каталог интерфейса. Цепочка AGENTS.md идёт от корня workspace до него. */
+  cwd?: string;
 }
 
 export interface TaskHooks {
@@ -227,7 +234,12 @@ export class AgentRuntime {
           [],
         ),
         this.safe("profile", () => deps.profile?.all(input.ownerId), {}),
-        this.safe("AGENTS.md", () => deps.instructions?.(), []),
+        this.safe(
+          "AGENTS.md",
+          () =>
+            deps.instructions?.(instructionDir(deps.workspaceRoot, input.cwd)),
+          [],
+        ),
         this.safe("skills", () => deps.skills?.(), []),
       ]);
       const knownFacts = (facts ?? []).map((f) => f.text);
@@ -522,6 +534,30 @@ export class InMemorySessionStore implements SessionStore {
     session.summary = summary;
     return removed;
   }
+}
+
+/**
+ * Каталог для цепочки AGENTS.md: cwd задачи, если он внутри workspace,
+ * иначе cwd процесса, иначе сам корень. Каталог снаружи корня цепочку не обрывает.
+ */
+export function instructionDir(
+  workspaceRoot: string | undefined,
+  requested: string | undefined,
+): string {
+  const root = resolve(
+    workspaceRoot ?? process.env.WORKSPACE_DIR ?? process.cwd(),
+  );
+  for (const candidate of [requested, process.cwd()]) {
+    if (!candidate) continue;
+    const abs = resolve(candidate);
+    if (!pathOutside(root, abs)) return abs;
+  }
+  return root;
+}
+
+function pathOutside(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel !== "" && (rel.startsWith("..") || isAbsolute(rel));
 }
 
 /** Обёртка, которая записывает расход каждого вызова в UsageMeter. */

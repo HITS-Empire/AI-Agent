@@ -17,6 +17,7 @@ export async function enqueueAgentTask(
     channel: Channel;
     text: string;
     taskId?: string;
+    cwd?: string;
   },
 ): Promise<AgentTask> {
   const task: AgentTask = {
@@ -25,6 +26,7 @@ export async function enqueueAgentTask(
     channel: input.channel,
     text: input.text,
     createdAt: new Date().toISOString(),
+    ...(input.cwd ? { cwd: input.cwd } : {}),
   };
   await queue.add("task", task, {
     removeOnComplete: 200,
@@ -38,6 +40,19 @@ export interface TurnState {
   text: string;
   status: "running" | "done" | "error";
   error?: string;
+}
+
+/**
+ * Текст чужой задачи той же сессии: напоминание пришло, пока CLI ждёт ввод или ведёт другой ход.
+ * Свою задачу не пересказывает — её собирает reduceTurn.
+ */
+export function foreignNotice(
+  activeTaskId: string | undefined,
+  event: AgentEvent,
+): string | undefined {
+  if (activeTaskId && event.taskId === activeTaskId) return undefined;
+  if (event.type === "message" || event.type === "error") return event.text;
+  return undefined;
 }
 
 /** Собрать итог задачи из событий шины. Чужие taskId игнорируются. */

@@ -14,6 +14,11 @@ export interface AgentTask {
   channel: Channel;
   text: string;
   createdAt: string;
+  /**
+   * Каталог, из которого интерфейс отправил задачу.
+   * Цепочка AGENTS.md читается от корня workspace до этого каталога.
+   */
+  cwd?: string;
 }
 
 /** События, которые worker публикует обратно в интерфейсы (Redis pub/sub по sessionId). */
