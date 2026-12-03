@@ -5,6 +5,7 @@ import {
   AGENT_QUEUE,
   EventBus,
   createAgentWorker,
+  createReminderPublisher,
   createReminderWorker,
   ownerSession,
 } from "@burmalda/queue";
@@ -14,7 +15,7 @@ import { stopAllSandboxes } from "@burmalda/sandbox";
 /**
  * Worker «бурмалды»: единственный процесс, где крутится цикл агента.
  * Задача из AGENT_QUEUE → рантайм (память, system prompt, compaction, инструменты) → AgentEvent в events:<sessionId>.
- * Напоминания доставляются через отдельную подписку той же сессии
+ * Напоминания остаются в очередях доставки интерфейсов до подтверждения
  */
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -26,19 +27,34 @@ async function main(): Promise<void> {
     root: resolve(import.meta.dirname, "../../.."),
   });
   const bus = new EventBus(config.redisUrl);
-  const reminders = createReminderWorker(config.redisUrl, async (reminder) => {
-    await bus.publishReminder(reminder.sessionId, reminder.text);
-    log.info(
-      { reminderId: reminder.id, sessionId: reminder.sessionId },
-      "напоминание",
-    );
-  });
+  const reminderPublisher = createReminderPublisher(config.redisUrl);
+  const reminders = createReminderWorker(
+    config.redisUrl,
+    async (reminder, occurrenceId) => {
+      await reminderPublisher.publish(
+        reminder.sessionId,
+        occurrenceId,
+        reminder.text,
+      );
+      log.info(
+        { reminderId: reminder.id, sessionId: reminder.sessionId },
+        "напоминание",
+      );
+    },
+  );
+  reminders.on("failed", (job, error) =>
+    log.warn(
+      { reminderId: job?.data.id, error: error.message },
+      "не удалось поставить напоминание в очередь доставки",
+    ),
+  );
 
   const worker = createAgentWorker(config.redisUrl, async (task) => {
     // Задания, уже поставленные старой версией планировщика
     if (task.channel === "scheduler") {
-      await bus.publishReminder(
+      await reminderPublisher.publish(
         task.sessionId,
+        task.taskId,
         task.text.replace(/^Напоминание: /, ""),
       );
       return;
@@ -96,6 +112,7 @@ async function main(): Promise<void> {
     log.info("останавливаюсь");
     await reminders.close();
     await worker.close();
+    await reminderPublisher.close();
     await stopAllSandboxes().catch((error: unknown) =>
       log.warn({ error: String(error) }, "не удалось остановить песочницы"),
     );

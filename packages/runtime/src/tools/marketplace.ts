@@ -1,6 +1,7 @@
 import type { Tool } from "@burmalda/core";
 import {
   searchAll,
+  searchIndexedProducts,
   type MarketplaceAdapter,
   type MarketplaceId,
   type ProductOffer,
@@ -20,6 +21,7 @@ export interface MarketplaceToolOptions {
   /** Кэш результатов, чтобы не долбить площадки одинаковыми запросами. */
   cacheTtlMs?: number;
   now?: () => number;
+  searchIndexed?: typeof searchIndexedProducts;
 }
 
 /**
@@ -32,6 +34,7 @@ export function marketplaceSearchTool(
 ): Tool<MarketplaceArgs> {
   const ttl = options.cacheTtlMs ?? 15 * 60_000;
   const now = options.now ?? Date.now;
+  const searchIndexed = options.searchIndexed ?? searchIndexedProducts;
   const cache = new Map<string, { at: number; value: string }>();
   const ids = adapters.map((a) => a.id);
 
@@ -40,7 +43,7 @@ export function marketplaceSearchTool(
     description:
       `Поиск товаров на маркетплейсах без входа в аккаунт. Доступны: ${ids.join(", ") || "нет"}. ` +
       "Возвращает карточки: площадка, название, цена в рублях, старая цена, рейтинг, отзывы, ссылка, время снятия цены, " +
-      "и список недоступных площадок (капча/блокировка — не обходить).",
+      "и список недоступных площадок, для которых может вернуть ссылки из поискового индекса без подтверждённых цен и наличия.",
     parameters: {
       type: "object",
       properties: {
@@ -76,23 +79,45 @@ export function marketplaceSearchTool(
         ...(args.price_min !== undefined ? { priceMin: args.price_min } : {}),
         ...(args.price_max !== undefined ? { priceMax: args.price_max } : {}),
         ...(args.sort ? { sort: args.sort } : {}),
-        limit: Math.min(Math.max(args.limit ?? 6, 1), 10),
+        limit: Math.min(Math.max(Math.trunc(args.limit ?? 6), 1), 10),
       };
       const key = JSON.stringify([selected.map((a) => a.id), query]);
       const hit = cache.get(key);
       if (hit && now() - hit.at < ttl) return hit.value;
 
       const { offers, failed } = await searchAll(selected, query, ctx.signal);
+      ctx.signal?.throwIfAborted();
+      const indexed = await Promise.allSettled(
+        failed.map(({ marketplace }) =>
+          searchIndexed({
+            baseUrl: process.env.SEARXNG_URL?.trim() || "http://127.0.0.1:8080",
+            marketplace,
+            query: query.text,
+            limit: Math.min(query.limit ?? 3, 3),
+            signal: ctx.signal,
+          }),
+        ),
+      );
+      ctx.signal?.throwIfAborted();
+      const indexedLinks = indexed.flatMap((result) =>
+        result.status === "fulfilled" ? result.value : [],
+      );
       const value = JSON.stringify({
         offers: offers.map(compact),
         unavailable: failed,
-        ...(offers.length === 0 && failed.length > 0
+        ...(indexedLinks.length > 0
           ? {
-              note: "Ни одна площадка не отдала результаты. Скажи владельцу, какие недоступны и почему; защиту не обходи.",
+              indexed_links: indexedLinks,
+              note: "Ссылки из поискового индекса. Текущие цены, наличие и соответствие бюджету нужно проверить на площадке.",
             }
-          : {}),
+          : offers.length === 0 && failed.length > 0
+            ? {
+                note: "Ни одна площадка не отдала результаты. Скажи владельцу, какие недоступны и почему; защиту не обходи.",
+              }
+            : {}),
       });
-      if (offers.length > 0) cache.set(key, { at: now(), value });
+      if (offers.length > 0 || indexedLinks.length > 0)
+        cache.set(key, { at: now(), value });
       return value;
     },
   };

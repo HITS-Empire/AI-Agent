@@ -14,6 +14,7 @@ export async function searchWeb(options: {
   query: string;
   limit: number;
   fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
 }): Promise<SearchHit[]> {
   const fetchImpl = options.fetchImpl ?? fetch;
   const endpoint = new URL(
@@ -23,9 +24,12 @@ export async function searchWeb(options: {
   endpoint.searchParams.set("q", options.query);
   endpoint.searchParams.set("format", "json");
   endpoint.searchParams.set("language", "ru-RU");
+  const timeout = AbortSignal.timeout(15_000);
   const response = await fetchImpl(endpoint, {
     headers: { accept: "application/json", "user-agent": "burmalda" },
-    signal: AbortSignal.timeout(15_000),
+    signal: options.signal
+      ? AbortSignal.any([options.signal, timeout])
+      : timeout,
   });
   if (!response.ok) {
     throw new Error(`SearXNG HTTP ${response.status}`);

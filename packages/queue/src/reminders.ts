@@ -213,7 +213,7 @@ export function createBullReminderStore(
 /** Слушает очередь только worker, чтобы напоминание не сработало дважды. */
 export function createReminderWorker(
   redisUrl: string,
-  deliver: (reminder: ReminderRecord) => Promise<void>,
+  deliver: (reminder: ReminderRecord, occurrenceId: string) => Promise<void>,
   queueName = REMINDERS_QUEUE,
 ): Worker<ReminderJob> {
   const redis = new Redis({
@@ -226,7 +226,8 @@ export function createReminderWorker(
       const raw = await redis.hget(hashKey(job.data.sessionId), job.data.id);
       if (!raw) return;
       const record = JSON.parse(raw) as ReminderRecord;
-      await deliver(record);
+      if (!job.id) throw new Error("У срабатывания напоминания нет ID");
+      await deliver(record, job.id);
       if (!record.cron)
         await redis.hdel(hashKey(job.data.sessionId), job.data.id);
     },

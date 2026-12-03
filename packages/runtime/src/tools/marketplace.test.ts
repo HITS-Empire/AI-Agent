@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { ToolRegistry } from "@burmalda/core";
 import {
   MarketplaceBlockedError,
+  searchIndexedProducts,
   type MarketplaceAdapter,
 } from "@burmalda/integrations";
 import { marketplaceSearchTool } from "./marketplace";
@@ -45,7 +46,39 @@ test("marketplace_search: сводит площадки, недоступную 
     },
   };
   const tools = new ToolRegistry();
-  tools.register(marketplaceSearchTool([ym, wb]));
+  tools.register(
+    marketplaceSearchTool([ym, wb], {
+      searchIndexed: (options) =>
+        searchIndexedProducts({
+          ...options,
+          async search({ query }) {
+            assert.equal(query, "site:wildberries.ru наушники");
+            return [
+              {
+                title: "Товар",
+                url: "https://www.wildberries.ru/catalog/42/detail.aspx?ref=search",
+                snippet: "999 ₽",
+              },
+              {
+                title: "Дубликат",
+                url: "https://www.wildberries.ru/catalog/42/detail.aspx",
+                snippet: "",
+              },
+              {
+                title: "Каталог",
+                url: "https://www.wildberries.ru/catalog",
+                snippet: "",
+              },
+              {
+                title: "Другой домен",
+                url: "https://other.example/catalog/42/detail.aspx",
+                snippet: "",
+              },
+            ];
+          },
+        }),
+    }),
+  );
 
   const args = JSON.stringify({ query: "наушники", price_max: 3000 });
   const first = await tools.call("marketplace_search", args, ctx);
@@ -53,11 +86,19 @@ test("marketplace_search: сводит площадки, недоступную 
   const parsed = JSON.parse(first.content) as {
     offers: Array<Record<string, unknown>>;
     unavailable: Array<{ marketplace: string; error: string }>;
+    indexed_links: Array<Record<string, unknown>>;
   };
   assert.equal(parsed.offers[0]!.price, 1990);
   assert.equal(parsed.offers[0]!.seller, undefined);
   assert.equal(parsed.unavailable[0]!.marketplace, "wildberries");
   assert.match(parsed.unavailable[0]!.error, /captcha/);
+  assert.deepEqual(parsed.indexed_links, [
+    {
+      marketplace: "wildberries",
+      title: "Товар",
+      url: "https://www.wildberries.ru/catalog/42/detail.aspx",
+    },
+  ]);
 
   await tools.call("marketplace_search", args, ctx);
   assert.equal(calls, 1);
@@ -84,7 +125,13 @@ test("marketplace_search: все площадки на капче — понят
     },
   };
   const tools = new ToolRegistry();
-  tools.register(marketplaceSearchTool([ym]));
+  tools.register(
+    marketplaceSearchTool([ym], {
+      async searchIndexed() {
+        throw new Error("Индекс недоступен");
+      },
+    }),
+  );
   const args = JSON.stringify({ query: "наушники" });
   const out = JSON.parse(
     (await tools.call("marketplace_search", args, ctx)).content,

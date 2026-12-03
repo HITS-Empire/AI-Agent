@@ -13,6 +13,7 @@ import { createRuntimeFromConfig, type RuntimeBundle } from "@burmalda/runtime";
 import {
   EventBus,
   createAgentQueue,
+  createReminderConsumer,
   enqueueAgentTask,
   ownerSession,
   reduceTurn,
@@ -108,10 +109,20 @@ async function runQueue(
   redisUrl: string,
   sessionId: string,
   ask: (prompt: string) => Promise<string | null>,
-  notify: (text: string) => void,
+  notify: (text: string) => Promise<void>,
 ): Promise<void> {
   const queue = createAgentQueue(redisUrl);
   const bus = new EventBus(redisUrl);
+  const reminders = createReminderConsumer(
+    redisUrl,
+    sessionId,
+    "cli",
+    (text) => notify(`Напоминание: ${text}`),
+    {
+      onError: (error) =>
+        console.error(`не удалось показать напоминание: ${String(error)}`),
+    },
+  );
   let active: { taskId: string } | undefined;
   let state: TurnState | undefined;
   let settle: ((state: TurnState) => void) | undefined;
@@ -136,9 +147,6 @@ async function runQueue(
 
   try {
     await bus.subscribe(sessionId, onEvent);
-    await bus.subscribeReminders(sessionId, (text) =>
-      notify(`Напоминание: ${text}`),
-    );
     stdout.write(
       `  сессия ${sessionId} · очередь · нужен worker · /exit — выход\n\n`,
     );
@@ -192,6 +200,7 @@ async function runQueue(
       }
     }
   } finally {
+    await reminders.close();
     await bus.close();
     await queue.close();
   }
@@ -215,7 +224,7 @@ async function answerApproval(
  */
 function lineReader(rl: Interface): {
   ask: (prompt: string) => Promise<string | null>;
-  notify: (text: string) => void;
+  notify: (text: string) => Promise<void>;
 } {
   const lines: string[] = [];
   const waiters: Array<(line: string | null) => void> = [];
@@ -241,9 +250,13 @@ function lineReader(rl: Interface): {
       rl.prompt();
       return new Promise((resolve) => waiters.push(resolve));
     },
-    notify(text) {
-      stdout.write(`\n${text}\n\n`);
-      if (stdout.isTTY && waiters.length > 0) rl.prompt(true);
+    async notify(text) {
+      await new Promise<void>((resolve, reject) => {
+        stdout.write(`\n${text}\n\n`, (error) =>
+          error ? reject(error) : resolve(),
+        );
+      });
+      if (!closed && stdout.isTTY && waiters.length > 0) rl.prompt(true);
     },
   };
 }

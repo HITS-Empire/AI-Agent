@@ -13,6 +13,7 @@ import { createYandexMarketAdapter } from "./yandexMarket";
 
 export * from "./types";
 export * from "./browser";
+export * from "./indexedLinks";
 export * from "./yandexMarket";
 export * from "./ozon";
 export * from "./wildberries";

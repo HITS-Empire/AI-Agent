@@ -1,9 +1,10 @@
-import { Markup, Telegraf } from "telegraf";
+import { Markup, Telegraf, TelegramError } from "telegraf";
 import type { AgentEvent } from "@burmalda/shared";
 import { PROJECT_NAME, createLogger, loadConfig } from "@burmalda/shared";
 import {
   EventBus,
   createAgentQueue,
+  createReminderConsumer,
   enqueueAgentTask,
   ownerSession,
 } from "@burmalda/queue";
@@ -77,13 +78,24 @@ async function main(): Promise<void> {
       log.warn({ error: String(error) }, "не удалось отправить сообщение"),
     );
   });
-  await bus.subscribeReminders(sessionId, (text) => {
-    void bot.telegram
-      .sendMessage(chatId, formatOwnerReply(`Напоминание: ${text}`))
-      .catch((error: unknown) =>
-        log.warn({ error: String(error) }, "не удалось отправить напоминание"),
+  const reminders = createReminderConsumer(
+    config.redisUrl,
+    sessionId,
+    "telegram",
+    async (text) => {
+      await bot.telegram.sendMessage(
+        chatId,
+        formatOwnerReply(`Напоминание: ${text}`),
       );
-  });
+    },
+    {
+      onError: (error) =>
+        log.warn(
+          { code: error instanceof TelegramError ? error.code : undefined },
+          "не удалось отправить напоминание",
+        ),
+    },
+  );
 
   await bot.telegram
     .setMyDescription(`${PROJECT_NAME} — персональный ИИ-ассистент`)
@@ -94,6 +106,7 @@ async function main(): Promise<void> {
 
   const stop = async () => {
     bot.stop("shutdown");
+    await reminders.close();
     await queue.close();
     await bus.close();
   };

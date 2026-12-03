@@ -12,9 +12,6 @@ export const REMINDERS_QUEUE = "burmalda-reminders";
 export const eventsChannel = (sessionId: string): string =>
   `events:${sessionId}`;
 
-const remindersChannel = (sessionId: string): string =>
-  `reminders:${sessionId}`;
-
 /** BullMQ принимает опции ioredis, а не URL — разбираем сами. */
 export function redisConnection(redisUrl: string): {
   host: string;
@@ -63,7 +60,7 @@ export function createAgentWorker(
   });
 }
 
-/** События задач и напоминания для интерфейсов общей сессии */
+/** События задач для интерфейсов общей сессии */
 export class EventBus {
   private readonly pub: Redis;
   private readonly subs: Redis[] = [];
@@ -76,10 +73,6 @@ export class EventBus {
     await this.pub.publish(eventsChannel(sessionId), serializeEvent(event));
   }
 
-  async publishReminder(sessionId: string, text: string): Promise<void> {
-    await this.pub.publish(remindersChannel(sessionId), text);
-  }
-
   /** Подписка на события сессии (для Telegram/CLI). Возвращает функцию отписки. */
   async subscribe(
     sessionId: string,
@@ -88,13 +81,6 @@ export class EventBus {
     return this.subscribeChannel(eventsChannel(sessionId), (raw) =>
       onEvent(parseEvent(raw)),
     );
-  }
-
-  async subscribeReminders(
-    sessionId: string,
-    onReminder: (text: string) => void,
-  ): Promise<() => Promise<void>> {
-    return this.subscribeChannel(remindersChannel(sessionId), onReminder);
   }
 
   private async subscribeChannel(
@@ -144,6 +130,10 @@ export const approvalKey = (requestId: string): string =>
 
 export { enqueueAgentTask, ownerSession, reduceTurn } from "./submit";
 export type { TurnState } from "./submit";
+export {
+  createReminderConsumer,
+  createReminderPublisher,
+} from "./reminderDelivery";
 export {
   createBullReminderStore,
   createMemoryReminderStore,

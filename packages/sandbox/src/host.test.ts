@@ -132,13 +132,16 @@ test(
 
 test(
   "pwsh: версия не ниже 7 и юникод",
-  { skip: !pwshOk && "pwsh не установлен" },
+  { skip: process.platform !== "win32" && !pwshOk && "pwsh не установлен" },
   async () => {
-    const runner = createHostRunner("pwsh");
+    const runner =
+      process.platform === "win32"
+        ? createHostRunner()
+        : createHostRunner("pwsh");
     const result = await runner.run("Write-Output 'привет'");
     assert.equal(result.exitCode, 0);
     assert.match(result.stdout, /привет/);
-    assert.match(runner.shellName, /^pwsh [7-9]/);
+    assert.ok((parsePwshMajor(runner.shellName) ?? 0) >= 7);
   },
 );
 
