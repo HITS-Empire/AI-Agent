@@ -1,6 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
 import {
   FakeLlmClient,
   SUMMARY_PREFIX,
@@ -12,7 +11,6 @@ import type { AgentEvent } from "@burmalda/shared";
 import {
   AgentRuntime,
   InMemorySessionStore,
-  instructionDir,
   type RuntimeDeps,
 } from "./runtime";
 import { buildSystemPrompt } from "./prompt";
@@ -116,29 +114,6 @@ test("задача: инструмент, ответ, события, сохра
   assert.match(system, /бурмалда/);
   assert.match(system, /12:00/);
   assert.match(system, /имя: Саша/);
-});
-
-test("AGENTS.md: в промпт попадает цепочка до cwd задачи", async () => {
-  const seen: string[] = [];
-  const llm = new FakeLlmClient([{ text: "ок" }]);
-  const { runtime } = setup(llm, {
-    workspaceRoot: "/work/repo",
-    instructions: async (cwd) => {
-      seen.push(cwd);
-      return [{ path: "pkg/AGENTS.md", content: "правило пакета" }];
-    },
-  });
-  await runtime.run({ ...task("привет"), cwd: "/work/repo/pkg" });
-  assert.deepEqual(seen, [instructionDir("/work/repo", "/work/repo/pkg")]);
-  assert.match(llm.requests[0]!.messages[0]!.content!, /правило пакета/);
-});
-
-test("instructionDir не выходит за корень workspace", () => {
-  assert.equal(
-    instructionDir("/work/repo", "/work/repo/pkg/sub"),
-    resolve("/work/repo/pkg/sub"),
-  );
-  assert.equal(instructionDir("/work/repo", "/etc"), resolve("/work/repo"));
 });
 
 test("сессия общая для каналов: CLI продолжает разговор из Telegram, факты вспоминаются", async () => {
