@@ -137,7 +137,9 @@ services:
   # Образ песочницы. Контейнеры сессий создаёт worker (docker run/exec), тут только сборка и ручная проверка.
   sandbox:
     profiles: ["sandbox"]
-    build: ./infra/sandbox
+    build:
+      context: .
+      dockerfile: infra/sandbox/Dockerfile
     image: burmalda-sandbox:local
     network_mode: none
     read_only: true

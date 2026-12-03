@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdir, realpath } from "node:fs/promises";
+import { mkdir, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { assertCommandAllowed, DEFAULT_ALLOWLIST } from "./allowlist";
 import {
@@ -22,6 +22,7 @@ export interface SandboxRunnerOptions {
   memory?: string;
   cpus?: string;
   pidsLimit?: number;
+  mountProjectDependencies?: boolean;
   /** Не логировать саму команду: в ней может быть то, что не стоит писать в журнал. */
   log?: (
     level: "info" | "warn",
@@ -116,9 +117,27 @@ async function prepare(
     cpus: options.cpus,
     pidsLimit: options.pidsLimit,
     masks,
+    dependencyVolumes: options.mountProjectDependencies
+      ? await projectDependencyVolumes(workspaceDir)
+      : undefined,
   });
   await ensureContainer(dockerBin, name, createArgs);
   liveContainers.add(name);
+}
+
+/** Отдельные тома сохраняют Linux-зависимости из образа под смонтированным проектом */
+async function projectDependencyVolumes(root: string): Promise<string[]> {
+  const groups = await Promise.all(
+    ["apps", "packages"].map(async (group) => {
+      const entries = await readdir(resolve(root, group), {
+        withFileTypes: true,
+      });
+      return entries
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => `${group}/${entry.name}/node_modules`);
+    }),
+  );
+  return ["node_modules", ...groups.flat()];
 }
 
 async function ensureContainer(
@@ -160,7 +179,7 @@ export async function stopAllSandboxes(dockerBin = "docker"): Promise<void> {
   liveContainers.clear();
   await Promise.all(
     names.map(async (name) => {
-      await runDocker(dockerBin, ["rm", "-f", name], 20_000).catch(
+      await runDocker(dockerBin, ["rm", "-fv", name], 20_000).catch(
         () => undefined,
       );
     }),

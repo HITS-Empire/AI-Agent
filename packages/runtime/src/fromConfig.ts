@@ -117,6 +117,9 @@ export async function createRuntimeFromConfig(
       image: config.sandbox.image,
       workspaceDir: workspace,
       sessionId: ctx.sessionId,
+      mountProjectDependencies:
+        workspace === resolve(import.meta.dirname, "../../..") &&
+        config.sandbox.image === "burmalda-sandbox:local",
       log: (level, data, msg) => log[level](data, msg),
     });
     sandboxes.set(ctx.sessionId, runner);

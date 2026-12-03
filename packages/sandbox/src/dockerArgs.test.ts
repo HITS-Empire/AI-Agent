@@ -17,6 +17,7 @@ test("docker run: изоляция, лимиты, без docker.sock и без �
     workspaceDir: "/work/repo",
     uid: 1000,
     gid: 1000,
+    dependencyVolumes: ["node_modules", "apps/cli/node_modules"],
     masks: [
       { hostPath: "/dev/null", containerPath: "/workspace/.env" },
       { hostPath: "/tmp/empty-mask", containerPath: "/workspace/.secrets" },
@@ -34,6 +35,10 @@ test("docker run: изоляция, лимиты, без docker.sock и без �
   assert.match(text, /\/work\/repo:\/workspace:rw/);
   assert.match(text, /\/dev\/null:\/workspace\/\.env:ro/);
   assert.match(text, /\/tmp\/empty-mask:\/workspace\/\.secrets:ro/);
+  assert.match(
+    text,
+    /-v\n\/workspace\/node_modules\n-v\n\/workspace\/apps\/cli\/node_modules/,
+  );
   assert.equal(text.includes("docker.sock"), false);
   assert.equal(text.includes("LITELLM"), false);
   assert.equal(text.includes("DATABASE_URL"), false);

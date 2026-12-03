@@ -13,6 +13,7 @@ import {
   formatOwnerReply,
   isOwner,
   parseApprovalCallback,
+  splitOwnerReply,
 } from "./format";
 
 /**
@@ -82,12 +83,7 @@ async function main(): Promise<void> {
     config.redisUrl,
     sessionId,
     "telegram",
-    async (text) => {
-      await bot.telegram.sendMessage(
-        chatId,
-        formatOwnerReply(`Напоминание: ${text}`),
-      );
-    },
+    (text) => sendOwnerReply(bot, chatId, `Напоминание: ${text}`),
     {
       onError: (error) =>
         log.warn(
@@ -117,6 +113,23 @@ async function main(): Promise<void> {
   await bot.launch();
 }
 
+/** Отправляет части по порядку и прикрепляет кнопки к последней части */
+async function sendOwnerReply(
+  bot: Telegraf,
+  chatId: number,
+  text: string,
+  extra?: Parameters<Telegraf["telegram"]["sendMessage"]>[2],
+): Promise<void> {
+  const parts = splitOwnerReply(text);
+  for (const [index, part] of parts.entries()) {
+    await bot.telegram.sendMessage(
+      chatId,
+      part,
+      index === parts.length - 1 ? extra : undefined,
+    );
+  }
+}
+
 async function deliver(
   bot: Telegraf,
   chatId: number,
@@ -124,17 +137,19 @@ async function deliver(
 ): Promise<void> {
   if (!Number.isFinite(chatId)) return;
   if (event.type === "tool_call") {
-    await bot.telegram.sendMessage(
+    await sendOwnerReply(
+      bot,
       chatId,
-      formatOwnerReply(`${event.name} ${event.argsPreview}`.trim()),
+      `${event.name} ${event.argsPreview}`.trim(),
     );
     return;
   }
   if (event.type === "approval_required") {
     const buttons = approvalButtons(event.requestId);
-    await bot.telegram.sendMessage(
+    await sendOwnerReply(
+      bot,
       chatId,
-      formatOwnerReply(event.text),
+      event.text,
       Markup.inlineKeyboard([
         Markup.button.callback("Разрешить", buttons.yes),
         Markup.button.callback("Отклонить", buttons.no),
@@ -142,12 +157,8 @@ async function deliver(
     );
     return;
   }
-  if (event.type === "message") {
-    await bot.telegram.sendMessage(chatId, formatOwnerReply(event.text));
-    return;
-  }
-  if (event.type === "error") {
-    await bot.telegram.sendMessage(chatId, formatOwnerReply(event.text));
+  if (event.type === "message" || event.type === "error") {
+    await sendOwnerReply(bot, chatId, event.text);
   }
 }
 

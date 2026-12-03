@@ -20,6 +20,7 @@ export interface SandboxCreateOptions {
   cpus?: string;
   pidsLimit?: number;
   masks?: SandboxMount[];
+  dependencyVolumes?: readonly string[];
 }
 
 /**
@@ -65,6 +66,9 @@ export function sandboxCreateArgs(options: SandboxCreateOptions): string[] {
   ];
   for (const mask of options.masks ?? []) {
     args.push("-v", `${mask.hostPath}:${mask.containerPath}:ro`);
+  }
+  for (const directory of options.dependencyVolumes ?? []) {
+    args.push("-v", `/workspace/${directory}`);
   }
   args.push(options.image, "sleep", "infinity");
   return args;

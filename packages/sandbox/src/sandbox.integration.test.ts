@@ -39,16 +39,36 @@ test(
     await writeFile(join(root, "keep.txt"), "keep");
     const subdirectory = join(root, "packages");
     await mkdir(subdirectory);
+    const projectImage = image === "burmalda-sandbox:local";
+    if (projectImage) {
+      await mkdir(join(root, "apps"));
+      await writeFile(
+        join(root, "package.json"),
+        '{"name":"sandbox-test","private":true}',
+      );
+      await writeFile(
+        join(root, "probe.ts"),
+        'const text: string = "tsx-ok";\nconsole.log(text);',
+      );
+    }
     const runner = createSandboxRunner({
       image,
       workspaceDir: root,
       sessionId: `it-${Date.now()}`,
+      mountProjectDependencies: projectImage,
     });
     try {
       const hello = await runner.run("echo привет && pwd");
       assert.equal(hello.exitCode, 0, hello.stderr);
       assert.match(hello.stdout, /привет/);
       assert.match(hello.stdout, /\/workspace/);
+      if (projectImage) {
+        const toolchain = await runner.run(
+          "node --version && pnpm --version && pnpm exec tsx probe.ts",
+        );
+        assert.equal(toolchain.exitCode, 0, toolchain.stderr);
+        assert.match(toolchain.stdout, /^v22\.\S+\n10\.\S+\ntsx-ok\n$/);
+      }
       const location = await runner.run("pwd", { cwd: subdirectory });
       assert.equal(location.exitCode, 0, location.stderr);
       assert.equal(location.stdout.trim(), "/workspace/packages");
