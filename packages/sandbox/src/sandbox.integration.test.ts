@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createSandboxRunner, stopAllSandboxes } from "./sandbox";
@@ -37,6 +37,8 @@ test(
     await writeFile(outside, "host-ok");
     await writeFile(join(root, ".env"), "TOKEN=secret");
     await writeFile(join(root, "keep.txt"), "keep");
+    const subdirectory = join(root, "packages");
+    await mkdir(subdirectory);
     const runner = createSandboxRunner({
       image,
       workspaceDir: root,
@@ -47,6 +49,9 @@ test(
       assert.equal(hello.exitCode, 0, hello.stderr);
       assert.match(hello.stdout, /привет/);
       assert.match(hello.stdout, /\/workspace/);
+      const location = await runner.run("pwd", { cwd: subdirectory });
+      assert.equal(location.exitCode, 0, location.stderr);
+      assert.equal(location.stdout.trim(), "/workspace/packages");
 
       await assert.rejects(runner.run("docker ps"), /allowlist/);
 

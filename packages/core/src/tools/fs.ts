@@ -63,6 +63,7 @@ const readFileTool: Tool = {
       throw new Error("end_line меньше start_line");
     }
     const located = await locate(ctx, path, "чтение");
+    await requirePathInstructions(ctx, located, dirname(located.absolute));
     let raw: string;
     try {
       raw = await readFile(located.absolute, "utf8");
@@ -105,6 +106,7 @@ const writeFileTool: Tool = {
     const path = asString(args.path, "path");
     const content = asString(args.content, "content", true);
     const located = await locate(ctx, path, "запись");
+    await requirePathInstructions(ctx, located, dirname(located.absolute));
     await mkdir(dirname(located.absolute), { recursive: true });
     await writeFile(located.absolute, content, "utf8");
     return `записано ${located.relativePosix || path} (${Buffer.byteLength(content, "utf8")} байт)`;
@@ -136,6 +138,7 @@ const editFileTool: Tool = {
     const oldText = asString(args.old, "old");
     const newText = asString(args.new, "new", true);
     const located = await locate(ctx, path, "запись");
+    await requirePathInstructions(ctx, located, dirname(located.absolute));
     let raw: string;
     try {
       raw = await readFile(located.absolute, "utf8");
@@ -183,6 +186,7 @@ const listDirTool: Tool = {
       throw fileError(error, path);
     }
     if (!info.isDirectory()) throw new Error(`${path} — файл, не каталог`);
+    await requirePathInstructions(ctx, located, located.absolute);
     const root = (await resolveWorkspacePath(ctx.workspaceRoot, ".")).absolute;
     const relBase = toPosix(relative(root, located.absolute));
     const ignore = new IgnoreSet();
@@ -222,6 +226,11 @@ const searchFilesTool: Tool = {
     const info = await stat(located.absolute).catch((error: unknown) => {
       throw fileError(error, path);
     });
+    await requirePathInstructions(
+      ctx,
+      located,
+      info.isDirectory() ? located.absolute : dirname(located.absolute),
+    );
     if (info.isDirectory()) {
       await walkSearch(
         located.absolute,
@@ -271,6 +280,19 @@ async function locate(
     }
   }
   return resolved;
+}
+
+/** После подтверждения доступа за пределами workspace правила извне не загружаются */
+async function requirePathInstructions(
+  ctx: ToolContext,
+  path: ResolvedPath,
+  directory: string,
+): Promise<void> {
+  if (!path.outside) {
+    await ctx.requireInstructions?.(
+      path.relativePosix ? directory : path.absolute,
+    );
+  }
 }
 
 function fileError(error: unknown, path: string): Error {

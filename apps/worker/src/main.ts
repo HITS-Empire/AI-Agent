@@ -4,10 +4,9 @@ import { PROJECT_NAME, createLogger, loadConfig } from "@burmalda/shared";
 import {
   AGENT_QUEUE,
   EventBus,
-  createAgentQueue,
   createAgentWorker,
   createReminderWorker,
-  enqueueAgentTask,
+  ownerSession,
 } from "@burmalda/queue";
 import { createRuntimeFromConfig } from "@burmalda/runtime";
 import { stopAllSandboxes } from "@burmalda/sandbox";
@@ -15,25 +14,20 @@ import { stopAllSandboxes } from "@burmalda/sandbox";
 /**
  * Worker «бурмалды»: единственный процесс, где крутится цикл агента.
  * Задача из AGENT_QUEUE → рантайм (память, system prompt, compaction, инструменты) → AgentEvent в events:<sessionId>.
- * Напоминания из REMINDERS_QUEUE возвращаются задачей channel=scheduler в ту же сессию.
+ * Напоминания доставляются через отдельную подписку той же сессии
  */
 async function main(): Promise<void> {
   const config = loadConfig();
   const log = createLogger("worker", config.logLevel);
-  const ownerId = process.env.BURMALDA_OWNER_ID ?? "owner";
+  const { ownerId } = ownerSession();
 
   const bundle = await createRuntimeFromConfig(config, log, {
     serviceName: "burmalda-worker",
     root: resolve(import.meta.dirname, "../../.."),
   });
   const bus = new EventBus(config.redisUrl);
-  const agentQueue = createAgentQueue(config.redisUrl);
   const reminders = createReminderWorker(config.redisUrl, async (reminder) => {
-    await enqueueAgentTask(agentQueue, {
-      sessionId: reminder.sessionId,
-      channel: "scheduler",
-      text: `Напоминание: ${reminder.text}`,
-    });
+    await bus.publishReminder(reminder.sessionId, reminder.text);
     log.info(
       { reminderId: reminder.id, sessionId: reminder.sessionId },
       "напоминание",
@@ -41,6 +35,14 @@ async function main(): Promise<void> {
   });
 
   const worker = createAgentWorker(config.redisUrl, async (task) => {
+    // Задания, уже поставленные старой версией планировщика
+    if (task.channel === "scheduler") {
+      await bus.publishReminder(
+        task.sessionId,
+        task.text.replace(/^Напоминание: /, ""),
+      );
+      return;
+    }
     log.info(
       { taskId: task.taskId, sessionId: task.sessionId, channel: task.channel },
       "задача",
@@ -94,7 +96,6 @@ async function main(): Promise<void> {
     log.info("останавливаюсь");
     await reminders.close();
     await worker.close();
-    await agentQueue.close();
     await stopAllSandboxes().catch((error: unknown) =>
       log.warn({ error: String(error) }, "не удалось остановить песочницы"),
     );

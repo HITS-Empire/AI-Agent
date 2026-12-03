@@ -12,6 +12,9 @@ export const REMINDERS_QUEUE = "burmalda-reminders";
 export const eventsChannel = (sessionId: string): string =>
   `events:${sessionId}`;
 
+const remindersChannel = (sessionId: string): string =>
+  `reminders:${sessionId}`;
+
 /** BullMQ принимает опции ioredis, а не URL — разбираем сами. */
 export function redisConnection(redisUrl: string): {
   host: string;
@@ -60,7 +63,7 @@ export function createAgentWorker(
   });
 }
 
-/** Публикация событий задачи в events:<sessionId>. */
+/** События задач и напоминания для интерфейсов общей сессии */
 export class EventBus {
   private readonly pub: Redis;
   private readonly subs: Redis[] = [];
@@ -73,17 +76,35 @@ export class EventBus {
     await this.pub.publish(eventsChannel(sessionId), serializeEvent(event));
   }
 
+  async publishReminder(sessionId: string, text: string): Promise<void> {
+    await this.pub.publish(remindersChannel(sessionId), text);
+  }
+
   /** Подписка на события сессии (для Telegram/CLI). Возвращает функцию отписки. */
   async subscribe(
     sessionId: string,
     onEvent: (event: AgentEvent) => void,
   ): Promise<() => Promise<void>> {
-    const sub = new Redis(this.redisUrl);
-    this.subs.push(sub);
-    sub.on("message", (_channel: string, raw: string) =>
+    return this.subscribeChannel(eventsChannel(sessionId), (raw) =>
       onEvent(parseEvent(raw)),
     );
-    await sub.subscribe(eventsChannel(sessionId));
+  }
+
+  async subscribeReminders(
+    sessionId: string,
+    onReminder: (text: string) => void,
+  ): Promise<() => Promise<void>> {
+    return this.subscribeChannel(remindersChannel(sessionId), onReminder);
+  }
+
+  private async subscribeChannel(
+    channel: string,
+    receive: (raw: string) => void,
+  ): Promise<() => Promise<void>> {
+    const sub = new Redis(this.redisUrl);
+    this.subs.push(sub);
+    sub.on("message", (_channel: string, raw: string) => receive(raw));
+    await sub.subscribe(channel);
     return async () => {
       await sub.quit().catch(() => undefined);
     };

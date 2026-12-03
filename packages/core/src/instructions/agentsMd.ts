@@ -1,6 +1,12 @@
 import { readFile, realpath } from "node:fs/promises";
 import { join, relative, resolve, sep } from "node:path";
-import { isEnoent, isOutside, realpathExisting, toPosix } from "../fs/paths";
+import {
+  isEnoent,
+  isOutside,
+  isSecretPath,
+  realpathExisting,
+  toPosix,
+} from "../fs/paths";
 
 export interface AgentsMdFile {
   path: string;
@@ -36,23 +42,15 @@ export async function collectAgentsMd(
   const files: AgentsMdFile[] = [];
   for (const dir of dirs) {
     const filePath = join(dir, "AGENTS.md");
-    let content: string;
     try {
-      content = await readFile(filePath, "utf8");
+      const realFile = await realpath(filePath);
+      if (isOutside(root, realFile) || isSecretPath(realFile)) continue;
+      const content = await readFile(realFile, "utf8");
+      files.push({ path: toPosix(relative(root, filePath)), content });
     } catch (error) {
       if (isEnoent(error)) continue;
       throw error;
     }
-    let realFile: string;
-    try {
-      realFile = await realpath(filePath);
-    } catch (error) {
-      if (isEnoent(error)) continue;
-      throw error;
-    }
-    if (isOutside(root, realFile)) continue;
-    const shown = toPosix(relative(root, filePath)) || "AGENTS.md";
-    files.push({ path: shown, content });
   }
   return files;
 }

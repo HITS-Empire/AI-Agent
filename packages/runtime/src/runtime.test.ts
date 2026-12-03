@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
+  collectAgentsMd,
   FakeLlmClient,
+  fsTools,
+  shellTool,
   SUMMARY_PREFIX,
   ToolRegistry,
   type ChatMessage,
@@ -132,6 +139,69 @@ test("сессия общая для каналов: CLI продолжает р
   await runtime.run(task("Привет", "telegram"));
   const second = await runtime.run(task("Какой кофе мне сделать?", "cli"));
   assert.equal(second.text, "Без сахара, как обычно.");
+});
+
+test("рантайм показывает вложенные AGENTS.md до первого изменения файла", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "burmalda-runtime-agents-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, "package", "src");
+  await mkdir(directory, { recursive: true });
+  await Promise.all([
+    writeFile(join(root, "AGENTS.md"), "Общие правила"),
+    writeFile(join(root, "package", "AGENTS.md"), "Правила пакета"),
+    writeFile(join(directory, "AGENTS.md"), "В этом каталоге пишите «готово»"),
+  ]);
+  const target = join(directory, "note.txt");
+  const tools = new ToolRegistry();
+  for (const tool of fsTools()) tools.register(tool);
+  const shellCalls: Array<string | undefined> = [];
+  tools.register(
+    shellTool({
+      getRunner: () => ({
+        kind: "sandbox",
+        shellName: "bash (docker)",
+        async run(_command, options) {
+          shellCalls.push(options?.cwd);
+          return { exitCode: 0, stdout: "", stderr: "", timedOut: false };
+        },
+      }),
+    }),
+  );
+  const write = (content: string) => ({
+    name: "write_file",
+    args: { path: "package/src/note.txt", content },
+  });
+  const shell = { name: "shell", args: { command: "pwd", cwd: "package/src" } };
+  const llm = new FakeLlmClient([
+    (request) => {
+      assert.match(request.messages[0]?.content ?? "", /Общие правила/);
+      assert.doesNotMatch(request.messages[0]?.content ?? "", /Правила пакета/);
+      return {
+        toolCalls: [write("первая запись"), write("вторая запись"), shell],
+      };
+    },
+    (request) => {
+      const currentRules = request.messages[0]?.content ?? "";
+      assert.match(
+        currentRules,
+        /Общие правила[\s\S]*Правила пакета[\s\S]*пишите «готово»/,
+      );
+      assert.match(request.messages.at(-1)?.content ?? "", /Загружены правила/);
+      assert.equal(existsSync(target), false);
+      assert.deepEqual(shellCalls, []);
+      return { toolCalls: [write("готово"), shell] };
+    },
+    { text: "Записано" },
+  ]);
+  const { runtime } = setup(llm, {
+    tools,
+    workspaceRoot: root,
+    instructions: (directory) => collectAgentsMd(root, directory),
+  });
+
+  assert.equal((await runtime.run(task("Создай файл"))).text, "Записано");
+  assert.equal(await readFile(target, "utf8"), "готово");
+  assert.equal(shellCalls[0]?.endsWith(join("package", "src")), true);
 });
 
 test("compaction: старая часть заменяется сводкой и в памяти процесса, и в хранилище", async () => {

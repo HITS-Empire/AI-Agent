@@ -7,6 +7,8 @@ export interface ToolContext {
   ownerId?: string;
   /** Корень рабочей области агента (внутри песочницы — /workspace). */
   workspaceRoot: string;
+  /** Загрузить правила каталога и отложить вызов до следующего запроса к модели */
+  requireInstructions?(directory: string): Promise<void>;
   signal?: AbortSignal;
   /** Запросить подтверждение владельца (опасные действия: host-shell, запись вне workspace). */
   requestApproval(text: string): Promise<boolean>;

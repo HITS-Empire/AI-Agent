@@ -76,13 +76,14 @@ export function sandboxExecArgs(
   gid: number,
   command: string,
   timeoutSec: number,
+  cwd = "/workspace",
 ): string[] {
   return [
     "exec",
     "-u",
     `${uid}:${gid}`,
     "-w",
-    "/workspace",
+    cwd,
     name,
     "timeout",
     "-k",

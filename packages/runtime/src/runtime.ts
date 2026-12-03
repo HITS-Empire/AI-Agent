@@ -10,6 +10,7 @@ import {
   mcpToolName,
   registerMcpTools,
   runAgent,
+  type AgentsMdFile,
   type ChatMessage,
   type CompactionResult,
   type LlmClient,
@@ -19,7 +20,7 @@ import {
   type Tracer,
 } from "@burmalda/core";
 import type { AgentEvent, Channel } from "@burmalda/shared";
-import { buildSystemPrompt } from "./prompt";
+import { buildSystemPrompt, type PromptParts } from "./prompt";
 
 /** Хранилище истории сессии (ShortTermMemory на Postgres или память процесса в тестах). */
 export interface SessionStore {
@@ -74,8 +75,8 @@ export interface RuntimeDeps {
   ) => Promise<string[]>;
   /** Корень файловых инструментов. По умолчанию WORKSPACE_DIR или cwd. */
   workspaceRoot?: string;
-  /** AGENTS.md и скиллы (часть B). Ошибки не роняют задачу. */
-  instructions?: () => Promise<Array<{ path: string; content: string }>>;
+  /** Цепочка AGENTS.md для заданного каталога */
+  instructions?: (directory: string) => Promise<AgentsMdFile[]>;
   skills?: () => Promise<
     Array<{ name: string; description: string; path: string }>
   >;
@@ -209,6 +210,8 @@ export class AgentRuntime {
     const emit = (event: AgentEvent) => hooks.onEvent?.(event);
     const meter = new UsageMeter();
     const compactions: CompactionResult[] = [];
+    const workspaceRoot =
+      deps.workspaceRoot ?? resolve(process.env.WORKSPACE_DIR ?? process.cwd());
 
     const root = tracer.startSpan("burmalda.task", "CHAIN", {
       "session.id": input.sessionId,
@@ -227,24 +230,29 @@ export class AgentRuntime {
           [],
         ),
         this.safe("profile", () => deps.profile?.all(input.ownerId), {}),
-        this.safe("AGENTS.md", () => deps.instructions?.(), []),
+        this.safe("AGENTS.md", () => deps.instructions?.(workspaceRoot), []),
         this.safe("skills", () => deps.skills?.(), []),
       ]);
       const knownFacts = (facts ?? []).map((f) => f.text);
 
-      const system: ChatMessage = {
-        role: "system",
-        content: buildSystemPrompt({
-          now: deps.now?.() ?? new Date(),
-          profile: profile ?? {},
-          facts: knownFacts,
-          agentsMd: agentsMd ?? [],
-          skills: skills ?? [],
-          channel: input.channel,
-        }),
+      const instructions = new Map(
+        (agentsMd ?? []).map((file) => [file.path, file]),
+      );
+      const pendingInstructions = new Map<string, AgentsMdFile>();
+      const prompt: PromptParts = {
+        now: deps.now?.() ?? new Date(),
+        profile: profile ?? {},
+        facts: knownFacts,
+        agentsMd: agentsMd ?? [],
+        skills: skills ?? [],
+        channel: input.channel,
       };
       const user: ChatMessage = { role: "user", content: input.text };
-      const messages: ChatMessage[] = [system, ...history, user];
+      const messages: ChatMessage[] = [
+        { role: "system", content: buildSystemPrompt(prompt) },
+        ...history,
+        user,
+      ];
       await deps.sessions.append(input.sessionId, input.channel, user);
       const firstNew = messages.length - 1;
 
@@ -277,15 +285,34 @@ export class AgentRuntime {
           sessionId: input.sessionId,
           taskId,
           ownerId: input.ownerId,
-          workspaceRoot:
-            deps.workspaceRoot ??
-            resolve(process.env.WORKSPACE_DIR ?? process.cwd()),
+          workspaceRoot,
+          requireInstructions: async (directory) => {
+            const files = await deps.instructions?.(directory);
+            const unseen = files?.filter(
+              (file) => instructions.get(file.path)?.content !== file.content,
+            );
+            if (!unseen?.length) return;
+            for (const file of unseen) pendingInstructions.set(file.path, file);
+            throw new Error(
+              `Загружены правила ${unseen.map((file) => file.path).join(", ")}. Проверь их перед повторным вызовом.`,
+            );
+          },
           ...(hooks.signal ? { signal: hooks.signal } : {}),
           requestApproval: hooks.requestApproval ?? (async () => false),
         },
         onMessage: (message) =>
           deps.sessions.append(input.sessionId, input.channel, message),
         beforeStep: async (current, info) => {
+          if (pendingInstructions.size > 0) {
+            for (const [path, file] of pendingInstructions) {
+              instructions.set(path, file);
+            }
+            pendingInstructions.clear();
+            prompt.agentsMd = [...instructions.values()];
+            current[0] = { role: "system", content: buildSystemPrompt(prompt) };
+            info.lastPromptTokens = undefined;
+            info.messagesAtLastRequest = undefined;
+          }
           const compaction = await context.maybeCompact(current, info);
           if (!compaction) return;
           compactions.push(compaction);

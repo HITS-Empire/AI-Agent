@@ -48,3 +48,17 @@ test("AGENTS.md: cwd вне workspace — ошибка, симлинк нару�
     await rm(outside, { recursive: true, force: true });
   }
 });
+
+test("AGENTS.md не загружает защищённый файл по ссылке из workspace", async (t) => {
+  const root = await tempDir();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, ".env"), "фикстура");
+  try {
+    await symlink(join(root, ".env"), join(root, "AGENTS.md"));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EPERM") throw error;
+    t.skip("нет разрешения на создание симлинка");
+    return;
+  }
+  assert.deepEqual(await collectAgentsMd(root, root), []);
+});

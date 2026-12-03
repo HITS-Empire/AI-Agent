@@ -34,11 +34,11 @@ async function main(): Promise<void> {
   );
 
   const rl = createInterface({ input: stdin, output: stdout });
-  const ask = lineReader(rl);
+  const { ask, notify } = lineReader(rl);
 
   if (!direct) {
     try {
-      await runQueue(config.redisUrl, sessionId, ask);
+      await runQueue(config.redisUrl, sessionId, ask, notify);
     } finally {
       rl.close();
     }
@@ -108,18 +108,15 @@ async function runQueue(
   redisUrl: string,
   sessionId: string,
   ask: (prompt: string) => Promise<string | null>,
+  notify: (text: string) => void,
 ): Promise<void> {
   const queue = createAgentQueue(redisUrl);
   const bus = new EventBus(redisUrl);
-  stdout.write(
-    `  сессия ${sessionId} · очередь · нужен worker · /exit — выход\n\n`,
-  );
-
   let active: { taskId: string } | undefined;
   let state: TurnState | undefined;
   let settle: ((state: TurnState) => void) | undefined;
 
-  const unsubscribe = await bus.subscribe(sessionId, (event) => {
+  const onEvent = (event: AgentEvent) => {
     if (!active || event.taskId !== active.taskId || !state || !settle) return;
     if (event.type === "tool_call") {
       stdout.write(`  ↳ ${event.name} ${event.argsPreview}\n`);
@@ -135,9 +132,16 @@ async function runQueue(
     }
     state = reduceTurn(state, event);
     if (state.status !== "running") settle(state);
-  });
+  };
 
   try {
+    await bus.subscribe(sessionId, onEvent);
+    await bus.subscribeReminders(sessionId, (text) =>
+      notify(`Напоминание: ${text}`),
+    );
+    stdout.write(
+      `  сессия ${sessionId} · очередь · нужен worker · /exit — выход\n\n`,
+    );
     for (;;) {
       const line = await ask(`${PROJECT_NAME}> `);
       if (line === null) break;
@@ -188,7 +192,6 @@ async function runQueue(
       }
     }
   } finally {
-    await unsubscribe();
     await bus.close();
     await queue.close();
   }
@@ -210,7 +213,10 @@ async function answerApproval(
  * Очередь строк ввода: строки, пришедшие, пока агент думает (или из pipe), не теряются.
  * null — ввод закончился.
  */
-function lineReader(rl: Interface): (prompt: string) => Promise<string | null> {
+function lineReader(rl: Interface): {
+  ask: (prompt: string) => Promise<string | null>;
+  notify: (text: string) => void;
+} {
   const lines: string[] = [];
   const waiters: Array<(line: string | null) => void> = [];
   let closed = false;
@@ -223,15 +229,22 @@ function lineReader(rl: Interface): (prompt: string) => Promise<string | null> {
     closed = true;
     for (const waiter of waiters.splice(0)) waiter(null);
   });
-  return (prompt) => {
-    const ready = lines.shift();
-    if (ready !== undefined) {
-      stdout.write(`${prompt}${ready}\n`);
-      return Promise.resolve(ready);
-    }
-    if (closed) return Promise.resolve(null);
-    stdout.write(prompt);
-    return new Promise((resolve) => waiters.push(resolve));
+  return {
+    ask(prompt) {
+      const ready = lines.shift();
+      if (ready !== undefined) {
+        stdout.write(`${prompt}${ready}\n`);
+        return Promise.resolve(ready);
+      }
+      if (closed) return Promise.resolve(null);
+      rl.setPrompt(prompt);
+      rl.prompt();
+      return new Promise((resolve) => waiters.push(resolve));
+    },
+    notify(text) {
+      stdout.write(`\n${text}\n\n`);
+      if (stdout.isTTY && waiters.length > 0) rl.prompt(true);
+    },
   };
 }
 

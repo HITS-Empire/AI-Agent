@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, realpath } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { assertCommandAllowed, DEFAULT_ALLOWLIST } from "./allowlist";
 import {
   sandboxContainerName,
@@ -62,12 +62,21 @@ export function createSandboxRunner(
       if (!command.trim()) throw new Error("пустая команда");
       assertCommandAllowed(command, options.allowlist ?? DEFAULT_ALLOWLIST);
       await ensure();
+      let cwd = "/workspace";
+      if (runOptions?.cwd) {
+        const workspace = await realpath(options.workspaceDir);
+        const path = relative(workspace, await realpath(runOptions.cwd));
+        if (path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) {
+          throw new Error("cwd вне workspace");
+        }
+        if (path) cwd = `/workspace/${path.split(sep).join("/")}`;
+      }
       const timeoutMs = runOptions?.timeoutMs ?? 30_000;
       const timeoutSec = Math.max(1, Math.ceil(timeoutMs / 1000));
       const started = Date.now();
       const result = await runDocker(
         dockerBin,
-        sandboxExecArgs(name, uid, gid, command, timeoutSec),
+        sandboxExecArgs(name, uid, gid, command, timeoutSec, cwd),
         timeoutMs + 5_000,
         runOptions?.signal,
       );

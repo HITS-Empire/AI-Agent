@@ -54,7 +54,8 @@ docker compose restart litellm
 
 ### Без подписки
 
-В `.env` поставить `BURMALDA_MODEL_MAIN=burmalda-mock`: шлюз отвечает фиксированным текстом и не ходит к провайдеру.
+В `.env` поставить `BURMALDA_MODEL_MAIN=burmalda-mock` и `BURMALDA_MODEL_FAST=burmalda-mock`:
+шлюз отвечает фиксированным текстом и не ходит к провайдеру за ответами, сводками и извлечением фактов.
 Учёт, ключи, очередь, интерфейсы и логи работают как обычно. Сценарии с вызовами инструментов тестируются в коде
 через `FakeLlmClient` из `@burmalda/core`.
 
@@ -67,6 +68,7 @@ curl -s http://127.0.0.1:4000/key/generate \
 ```
 
 Полученный ключ — в `LITELLM_API_KEY` в `.env`. Бюджет считается в «условных долларах» по ценам из `infra/litellm/config.yaml`.
+Для запуска без подписки выдайте ключ с моделями `["burmalda-mock","burmalda-embed"]`.
 
 ### Запуск
 

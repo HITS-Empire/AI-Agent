@@ -52,7 +52,7 @@ export async function realpathExisting(path: string): Promise<string> {
 export function isOutside(root: string, target: string): boolean {
   const rel = relative(root, target);
   if (rel === "") return false;
-  return rel.startsWith("..") || isAbsolute(rel);
+  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
 }
 
 /**

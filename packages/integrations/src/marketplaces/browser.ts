@@ -51,7 +51,8 @@ export function createBrowserRenderer(
   return {
     async render(url, renderOptions = {}, signal) {
       const timeoutMs = renderOptions.timeoutMs ?? 30_000;
-      const timeout = AbortSignal.timeout(timeoutMs + 15_000);
+      // Рендерер выполняет запросы последовательно: перед нами могут быть ещё две страницы
+      const timeout = AbortSignal.timeout(timeoutMs + 2 * 35_000 + 15_000);
       const response = await fetchImpl(`${baseUrl}/render`, {
         method: "POST",
         headers: { "content-type": "application/json" },

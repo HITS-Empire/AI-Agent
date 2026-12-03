@@ -77,6 +77,13 @@ async function main(): Promise<void> {
       log.warn({ error: String(error) }, "не удалось отправить сообщение"),
     );
   });
+  await bus.subscribeReminders(sessionId, (text) => {
+    void bot.telegram
+      .sendMessage(chatId, formatOwnerReply(`Напоминание: ${text}`))
+      .catch((error: unknown) =>
+        log.warn({ error: String(error) }, "не удалось отправить напоминание"),
+      );
+  });
 
   await bot.telegram
     .setMyDescription(`${PROJECT_NAME} — персональный ИИ-ассистент`)

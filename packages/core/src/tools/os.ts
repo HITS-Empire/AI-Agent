@@ -1,4 +1,5 @@
 import { arch, cpus, platform, release, totalmem } from "node:os";
+import { isSecretPath, resolveWorkspacePath } from "../fs/paths";
 import { asInt, asString } from "./args";
 import type { Tool, ToolContext } from "./types";
 
@@ -39,18 +40,20 @@ export function formatCommandResult(
 export function shellTool(options: {
   getRunner: (ctx: ToolContext) => CommandRunner | Promise<CommandRunner>;
   host?: boolean;
-}): Tool<{ command: string; timeout_sec?: number }> {
+}): Tool<{ command: string; cwd?: string; timeout_sec?: number }> {
   return {
     name: "shell",
     description:
       "Выполнить команду. Linux — bash, macOS — zsh, Windows — PowerShell 7 (pwsh, не 5.1). " +
       "По умолчанию команда идёт в песочницу. На хосте владелец подтверждает каждый запуск. " +
-      "Рабочий каталог — workspace. Таймаут timeout_sec, по умолчанию 30, максимум 120.",
+      "Указывай cwd для работы в подкаталоге, чтобы загрузить его AGENTS.md. " +
+      "По умолчанию cwd — корень workspace. Таймаут timeout_sec, по умолчанию 30, максимум 120.",
     dangerous: options.host === true,
     parameters: {
       type: "object",
       properties: {
         command: { type: "string" },
+        cwd: { type: "string", description: "Каталог относительно workspace" },
         timeout_sec: { type: "integer", minimum: 1, maximum: MAX_TIMEOUT_SEC },
       },
       required: ["command"],
@@ -69,6 +72,22 @@ export function shellTool(options: {
       ) {
         throw new Error(`timeout_sec от 1 до ${MAX_TIMEOUT_SEC}`);
       }
+      let cwd = ctx.workspaceRoot;
+      if (args.cwd !== undefined) {
+        const path = asString(args.cwd, "cwd");
+        const directory = await resolveWorkspacePath(ctx.workspaceRoot, path);
+        if (
+          directory.outside ||
+          isSecretPath(path) ||
+          isSecretPath(directory.absolute)
+        ) {
+          throw new Error(
+            "cwd должен быть доступным каталогом внутри workspace",
+          );
+        }
+        cwd = directory.absolute;
+      }
+      await ctx.requireInstructions?.(cwd);
       const runner = await options.getRunner(ctx);
       if (runner.kind === "host" && !options.host) {
         const approved = await ctx.requestApproval(
@@ -78,7 +97,7 @@ export function shellTool(options: {
           throw new Error("владелец не подтвердил команду на хосте");
       }
       const result = await runner.run(command, {
-        cwd: ctx.workspaceRoot,
+        cwd,
         timeoutMs: timeoutSec * 1000,
         signal: ctx.signal,
       });
