@@ -14,7 +14,6 @@ import {
   EventBus,
   createAgentQueue,
   enqueueAgentTask,
-  foreignNotice,
   ownerSession,
   reduceTurn,
   type TurnState,
@@ -70,7 +69,7 @@ async function main(): Promise<void> {
 
       try {
         const result = await bundle.runtime.run(
-          { text, sessionId, ownerId, channel: "cli", cwd: process.cwd() },
+          { text, sessionId, ownerId, channel: "cli" },
           {
             onEvent: (event) => {
               if (event.type === "tool_call")
@@ -121,16 +120,6 @@ async function runQueue(
   let settle: ((state: TurnState) => void) | undefined;
 
   const unsubscribe = await bus.subscribe(sessionId, (event) => {
-    if (event.type === "approval_required") {
-      void answerApproval(bus, ask, event);
-    }
-    // Напоминание — другая задача той же сессии. Её нельзя отбрасывать ни в простое, ни посреди хода.
-    const notice = foreignNotice(active?.taskId, event);
-    if (notice) {
-      const label = event.type === "error" ? "ошибка" : "уведомление";
-      stdout.write(`\n  ${label}: ${notice}\n`);
-      return;
-    }
     if (!active || event.taskId !== active.taskId || !state || !settle) return;
     if (event.type === "tool_call") {
       stdout.write(`  ↳ ${event.name} ${event.argsPreview}\n`);
@@ -140,6 +129,9 @@ async function runQueue(
     }
     if (event.type === "status" && event.text.startsWith("контекст")) {
       stdout.write(`  · ${event.text}\n`);
+    }
+    if (event.type === "approval_required") {
+      void answerApproval(bus, ask, event);
     }
     state = reduceTurn(state, event);
     if (state.status !== "running") settle(state);
@@ -176,7 +168,6 @@ async function runQueue(
             channel: "cli",
             text,
             taskId,
-            cwd: process.cwd(),
           }).catch((error: unknown) => {
             clearTimeout(timer);
             reject(error instanceof Error ? error : new Error(String(error)));

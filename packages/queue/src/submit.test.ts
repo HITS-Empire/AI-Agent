@@ -1,11 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  foreignNotice,
-  ownerSession,
-  reduceTurn,
-  type TurnState,
-} from "./submit";
+import { ownerSession, reduceTurn, type TurnState } from "./submit";
 
 test("ownerSession: одна сессия на владельца", () => {
   const previousOwner = process.env.BURMALDA_OWNER_ID;
@@ -25,32 +20,6 @@ test("ownerSession: одна сессия на владельца", () => {
     if (previousSession === undefined) delete process.env.BURMALDA_SESSION_ID;
     else process.env.BURMALDA_SESSION_ID = previousSession;
   }
-});
-
-test("foreignNotice: чужое сообщение видно и в простое, и во время своей задачи", () => {
-  const reminder = {
-    type: "message" as const,
-    taskId: "reminder",
-    text: "Напоминание: вода",
-  };
-  assert.equal(foreignNotice(undefined, reminder), "Напоминание: вода");
-  assert.equal(foreignNotice("mine", reminder), "Напоминание: вода");
-  assert.equal(
-    foreignNotice("mine", {
-      type: "message",
-      taskId: "mine",
-      text: "свой ответ",
-    }),
-    undefined,
-  );
-  assert.equal(
-    foreignNotice(undefined, {
-      type: "status",
-      taskId: "reminder",
-      text: "думаю…",
-    }),
-    undefined,
-  );
 });
 
 test("reduceTurn: сообщение и done, чужая задача не мешает", () => {

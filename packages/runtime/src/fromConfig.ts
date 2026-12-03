@@ -168,7 +168,7 @@ export async function createRuntimeFromConfig(
     },
     tracer: tracing?.tracer ?? noopTracer,
     workspaceRoot: workspace,
-    instructions: (cwd) => collectAgentsMd(workspace, cwd),
+    instructions: () => collectAgentsMd(workspace, workspace),
     skills: () => discoverSkills([resolve(root, "skills")]),
     extractFacts: (messages, known, sessionId, llm) =>
       extractFacts({
