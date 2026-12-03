@@ -121,7 +121,12 @@ export class EventBus {
 export const approvalKey = (requestId: string): string =>
   `approval:${requestId}`;
 
-export { enqueueAgentTask, ownerSession, reduceTurn } from "./submit";
+export {
+  enqueueAgentTask,
+  foreignNotice,
+  ownerSession,
+  reduceTurn,
+} from "./submit";
 export type { TurnState } from "./submit";
 export {
   createBullReminderStore,
