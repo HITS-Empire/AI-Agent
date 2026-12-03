@@ -21,7 +21,7 @@
 - `packages/memory` — Postgres + pgvector: сессии, саммари, факты.
 - `packages/sandbox` — песочница (docker) и host-shell (pwsh 7 / bash / zsh).
 - `packages/queue` — общая очередь задач (BullMQ/Redis) и события в интерфейсы.
-- `packages/integrations` — интеграции без LLM: календари (Radicale/CalDAV, TSU.InTime, iCal), маркетплейсы, поиск.
+- `packages/integrations` — интеграции без LLM: календари (Radicale/CalDAV, TSU.InTime, iCal), умный дом Алисы, поиск.
 - `skills/<name>/SKILL.md` — встроенные навыки агента (стандарт SKILL.md).
 - `apps/worker` — единственный процесс с циклом агента и планировщиком; `apps/cli`, `apps/telegram` — тонкие интерфейсы.
 - `infra/` — конфиги LiteLLM, Postgres, образ песочницы. Инфраструктура — `docker-compose.yml`.
