@@ -69,7 +69,7 @@ export interface CompactionResult {
   /** pruned — только урезали выводы инструментов; summarized — заменили старую часть саммари. */
   kind: "pruned" | "summarized";
   summary?: string;
-  /** Сколько сообщений диалога (после pinnedHead и саммари) осталось дословно. */
+  /** Сколько сообщений диалога после pinnedHead и саммари остаётся в истории */
   keptMessages: number;
   removedMessages: number;
 }
@@ -90,10 +90,8 @@ const TRANSCRIPT_MARKER =
   "\n…[часть истории не поместилась в запрос сводки]…\n";
 
 /**
- * Управление контекстным окном:
- * 1) дешёвый шаг — урезать длинные выводы инструментов в старой части истории;
- * 2) если не помогло — заменить старую часть саммари от дешёвой модели.
- * Целостность пар assistant(tool_calls) → tool сохраняется: граница режется только перед сообщением user.
+ * Сначала сокращает старые результаты и при необходимости сворачивает историю в сводку.
+ * При переполнении также сокращает свежие результаты, сохраняя их связи с вызовами
  */
 export class ContextManager {
   private readonly keepRecent: number;
@@ -129,7 +127,8 @@ export class ContextManager {
       info,
       this.options.overheadTokens ?? 0,
     );
-    if (tokensBefore < this.threshold) return null;
+    if (tokensBefore < Math.min(this.threshold, this.options.contextWindow))
+      return null;
 
     const tracer = this.options.tracer ?? noopTracer;
     const span = tracer.startSpan(
@@ -158,11 +157,30 @@ export class ContextManager {
           }
         : null;
 
-      const result =
+      let result =
         prunedResult && prunedResult.tokensAfter < this.threshold * 0.8
           ? prunedResult
           : ((await this.summarize(messages, tokensBefore, span)) ??
             prunedResult);
+      if (
+        (result?.tokensAfter ?? tokensBefore) >= this.options.contextWindow &&
+        this.pruneToFit(messages)
+      ) {
+        const tokensAfter = contextTokens(
+          messages,
+          undefined,
+          this.options.overheadTokens,
+        );
+        result = result
+          ? { ...result, tokensAfter }
+          : {
+              tokensBefore,
+              tokensAfter,
+              kind: "pruned",
+              keptMessages: messages.length - this.pinnedHead,
+              removedMessages: 0,
+            };
+      }
       span.setAttributes({
         "assistant.compaction_kind": result?.kind ?? "none",
         "assistant.tokens_after": result?.tokensAfter,
@@ -196,6 +214,53 @@ export class ContextManager {
         };
         changed++;
       }
+    }
+    return changed;
+  }
+
+  /** Распределяет оставшееся место между выводами, сохраняя короткие целиком */
+  private pruneToFit(messages: ChatMessage[]): boolean {
+    const outputs = messages.flatMap((message, index) =>
+      index >= this.pinnedHead && message.role === "tool"
+        ? [{ message, index }]
+        : [],
+    );
+    if (outputs.length === 0) return false;
+
+    const fixedTokens = contextTokens(
+      messages.map((message, index) =>
+        index >= this.pinnedHead && message.role === "tool"
+          ? { ...message, content: "" }
+          : message,
+      ),
+      undefined,
+      this.options.overheadTokens,
+    );
+    if (fixedTokens >= this.options.contextWindow) return false;
+
+    const target = Math.min(this.threshold, this.options.contextWindow - 1);
+    let remainingChars = Math.max(0, target - fixedTokens) * 3;
+    let remainingOutputs = outputs.length;
+    let changed = false;
+    outputs.sort((a, b) => a.message.content.length - b.message.content.length);
+    for (const { message, index } of outputs) {
+      const limit = Math.floor(remainingChars / remainingOutputs);
+      const content = message.content;
+      if (content.length > limit) {
+        const marker = `\n${PRUNE_MARKER}\n`;
+        const keep = limit - marker.length;
+        const head = Math.ceil(keep / 2);
+        messages[index] = {
+          ...message,
+          content:
+            keep < 2
+              ? content.slice(0, limit)
+              : `${content.slice(0, head)}${marker}${content.slice(-(keep - head))}`,
+        };
+        changed = true;
+      }
+      remainingChars -= Math.min(content.length, limit);
+      remainingOutputs--;
     }
     return changed;
   }

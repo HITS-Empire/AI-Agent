@@ -375,6 +375,65 @@ test("compaction: старая часть заменяется сводкой и
   assert.ok(lastMain.messages.length <= 6);
 });
 
+test("compaction: длинные свежие результаты помещаются в окно, вызовы и ответы остаются связаны", async () => {
+  const window = 32_000;
+  const question = "Суммируй документы";
+  const content = `Начало ${"пример ".repeat(2800)}Конец`;
+  const tools = new ToolRegistry();
+  tools.register({
+    name: "read_document",
+    description: "Прочитать тестовый документ",
+    parameters: { type: "object" },
+    execute: async () => content,
+  });
+  const llm = new FakeLlmClient([
+    {
+      toolCalls: Array.from({ length: 5 }, () => ({
+        name: "read_document",
+        args: {},
+      })),
+    },
+    ({ messages }) => {
+      assert.deepEqual(messages[1], { role: "user", content: question });
+      const call = messages[2];
+      assert.equal(call?.role, "assistant");
+      const outputs = messages.slice(3).filter((m) => m.role === "tool");
+      assert.equal(outputs.length, 5);
+      assert.deepEqual(
+        outputs.map((m) => m.tool_call_id),
+        call.tool_calls?.map((t) => t.id),
+      );
+      for (const output of outputs) {
+        assert.match(
+          output.content,
+          /^Начало .*сокращён при compaction.*Конец$/s,
+        );
+        assert.ok(output.content.length < content.length);
+      }
+      return { text: "Готово" };
+    },
+  ]);
+  const { runtime, sessions } = setup(llm, {
+    tools,
+    context: { window, compactAt: 0.7, providerOverheadTokens: 1700 },
+  });
+
+  const result = await runtime.run(task(question));
+  assert.equal(result.text, "Готово");
+  assert.equal(result.compactions.length, 1);
+  const [compaction] = result.compactions;
+  assert.equal(compaction!.kind, "pruned");
+  assert.ok(compaction!.tokensBefore >= window);
+  assert.ok(compaction!.tokensAfter <= window * 0.7);
+  const stored = (await sessions.load("owner:main")).filter(
+    (message) => message.role === "tool",
+  );
+  assert.deepEqual(
+    stored.map((message) => message.content),
+    Array(5).fill(content),
+  );
+});
+
 test("запрос больше окна отклоняется до вызова модели и не мешает следующей задаче", async () => {
   const llm = new FakeLlmClient([{ text: "Короткий ответ" }]);
   const { runtime, sessions } = setup(llm, {

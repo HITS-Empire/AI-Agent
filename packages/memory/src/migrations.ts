@@ -85,9 +85,29 @@ CREATE INDEX IF NOT EXISTS usage_log_created_idx ON usage_log (created_at);
 `;
 }
 
+/** Применяет схему целиком под общей блокировкой для worker и CLI */
 export async function migrate(
   pool: pg.Pool,
   dimensions: number,
 ): Promise<void> {
-  await pool.query(schemaSql(dimensions));
+  const client = await pool.connect();
+  let discard = false;
+  try {
+    await client.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+      ["assistant:migrations"],
+    );
+    await client.query(schemaSql(dimensions));
+    await client.query("COMMIT");
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      discard = true;
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
 }

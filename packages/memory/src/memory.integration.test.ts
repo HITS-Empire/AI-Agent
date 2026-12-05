@@ -40,6 +40,33 @@ describe(
       await pool.end();
     });
 
+    test("миграции: два процесса одновременно создают таблицы на чистой схеме", async () => {
+      const schema = `migration_${randomUUID().replaceAll("-", "")}`;
+      await pool.query(`CREATE SCHEMA ${schema}`);
+      const databaseUrl = new URL(url!);
+      databaseUrl.searchParams.set("options", `-csearch_path=${schema},public`);
+      const worker = createPool(databaseUrl.href);
+      const cli = createPool(databaseUrl.href);
+      try {
+        await Promise.all([worker.query("SELECT 1"), cli.query("SELECT 1")]);
+        const results = await Promise.allSettled([
+          migrate(worker, 1024),
+          migrate(cli, 1024),
+        ]);
+        for (const result of results) {
+          if (result.status === "rejected") throw result.reason;
+        }
+        const { rows } = await cli.query<{ table_exists: boolean }>(
+          "SELECT to_regclass($1) IS NOT NULL AS table_exists",
+          [`${schema}.sessions`],
+        );
+        assert.equal(rows[0]?.table_exists, true);
+      } finally {
+        await Promise.all([worker.end(), cli.end()]);
+        await pool.query(`DROP SCHEMA ${schema} CASCADE`);
+      }
+    });
+
     test("краткосрочная: сессия общая для каналов, compaction помечает старое и сохраняет сводку", async () => {
       const memory = new ShortTermMemory(pool);
       await memory.ensureSession(session, owner);
