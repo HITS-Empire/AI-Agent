@@ -2,6 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   GatewayClient,
+  StdioTransport,
   ToolRegistry,
   collectAgentsMd,
   discoverSkills,
@@ -10,17 +11,10 @@ import {
   loadMcpConfig,
   loadSkillTool,
   noopTracer,
-  openUrlTool,
   osInfoTool,
   shellTool,
 } from "@assistant/core";
-import {
-  createHostRunner,
-  createSandboxRunner,
-  detectHostShell,
-  openOnHost,
-  type ShellRunner,
-} from "@assistant/sandbox";
+import { createSandboxRunner } from "@assistant/sandbox";
 import {
   IcsSource,
   InTimeSource,
@@ -106,22 +100,21 @@ export async function createRuntimeFromConfig(
 
   const workspace = resolve(root, config.sandbox.workspaceDir);
   await mkdir(workspace, { recursive: true });
-  const hostShell = config.sandbox.shellMode === "host";
-  const hostRunner = hostShell ? createHostRunner() : undefined;
-  const sandboxes = new Map<string, ShellRunner>();
-  const getRunner = (ctx: { sessionId: string }): ShellRunner => {
-    if (hostRunner) return hostRunner;
-    const existing = sandboxes.get(ctx.sessionId);
-    if (existing) return existing;
-    const runner = createSandboxRunner({
+  const createRunner = (sessionId: string) =>
+    createSandboxRunner({
       image: config.sandbox.image,
       workspaceDir: workspace,
-      sessionId: ctx.sessionId,
+      sessionId,
       mountProjectDependencies:
         workspace === resolve(import.meta.dirname, "../../..") &&
         config.sandbox.image === "assistant-sandbox:local",
       log: (level, data, msg) => log[level](data, msg),
     });
+  const sandboxes = new Map<string, ReturnType<typeof createRunner>>();
+  const getRunner = (ctx: { sessionId: string }) => {
+    const existing = sandboxes.get(ctx.sessionId);
+    if (existing) return existing;
+    const runner = createRunner(ctx.sessionId);
     sandboxes.set(ctx.sessionId, runner);
     return runner;
   };
@@ -130,10 +123,9 @@ export async function createRuntimeFromConfig(
   for (const tool of memoryTools(longTerm, profile)) tools.register(tool);
   for (const tool of fsTools()) tools.register(tool);
   tools.register(loadSkillTool([resolve(root, "skills")]));
-  tools.register(osInfoTool(detectHostShell()));
-  tools.register(shellTool({ getRunner, host: hostShell }));
-  tools.register(listProcessesTool({ getRunner, host: hostShell }));
-  tools.register(openUrlTool({ open: openOnHost }));
+  tools.register(osInfoTool("Bash / Zsh / PowerShell 7 (Docker)"));
+  tools.register(shellTool({ getRunner }));
+  tools.register(listProcessesTool({ getRunner }));
   for (const tool of aliceTools(aliceClientFromEnv())) tools.register(tool);
   tools.register(webSearchTool());
   tools.register(fetchUrlTool());
@@ -185,7 +177,12 @@ export async function createRuntimeFromConfig(
     resolve(root, process.env.MCP_CONFIG ?? "config/mcp.json"),
   );
   for (const skipped of mcp.skipped) log.info(skipped, "MCP-сервер пропущен");
-  const mcpTools = await runtime.connectMcp(mcp.servers);
+  const mcpSandboxes: ReturnType<typeof createRunner>[] = [];
+  const mcpTools = await runtime.connectMcp(mcp.servers, async (server) => {
+    const runner = createRunner(`mcp-${server.name}`);
+    mcpSandboxes.push(runner);
+    return new StdioTransport(await runner.stdio(server));
+  });
   log.info(
     { tools: tools.names().length, mcpTools: mcpTools.length },
     "инструменты готовы",
@@ -199,6 +196,18 @@ export async function createRuntimeFromConfig(
     sessions,
     async shutdown() {
       await runtime.close();
+      await Promise.all(
+        [...sandboxes.values(), ...mcpSandboxes].map((runner) =>
+          runner
+            .close()
+            .catch((error: unknown) =>
+              log.warn(
+                { error: String(error) },
+                "не удалось удалить песочницу",
+              ),
+            ),
+        ),
+      );
       await reminders.close();
       await tracing?.shutdown();
       await pool.end();

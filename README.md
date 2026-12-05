@@ -89,8 +89,15 @@ pnpm dev:telegram          # Telegram-бот, та же сессия owner:main 
 Агент читает GitHub через официальный удалённый MCP-сервер GitHub (`config/mcp.json`) в режиме только чтения
 (`X-MCP-Readonly: true`). Нужен fine-grained токен: https://github.com/settings/personal-access-tokens →
 нужные репозитории, права **только Read**: Contents, Issues, Pull requests, Actions (Metadata добавится сам).
-Токен — в `GITHUB_TOKEN` в `.env`. Без токена сервер пропускается, остальное работает.
-Локальная альтернатива — сервер `github-local` в Docker (тоже read-only), включается снятием `disabled`.
+Токен — в `GITHUB_TOKEN` в `.env`. Без токена навык GitHub читает публичные данные через REST API.
+
+### Docker-песочница
+
+`pnpm sandbox:build` собирает образ с Bash, Zsh и PowerShell 7. Агент выполняет команды и код только
+в контейнерах. Для локального MCP-сервера (`command`, `args`) установите исполняемый файл
+в образ песочницы или положите его в workspace. `cwd` задаётся относительно workspace,
+переменные передаются из поля `env`. Сеть в песочнице отключена. Для удалённых серверов используйте
+MCP Streamable HTTP (`url`).
 
 ### Алиса (Умный дом)
 

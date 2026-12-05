@@ -19,7 +19,7 @@ function envNumber(name: string, fallback: number): number {
   return value;
 }
 
-export type ShellMode = "sandbox" | "host";
+export type ShellMode = "sandbox";
 
 export interface AppConfig {
   gateway: {
@@ -38,7 +38,7 @@ export interface AppConfig {
 export function loadConfig(): AppConfig {
   const shellMode = env("SHELL_MODE", "sandbox");
   if (shellMode !== "sandbox" && shellMode !== "host") {
-    throw new Error("SHELL_MODE должен быть sandbox или host");
+    throw new Error("SHELL_MODE должен быть sandbox");
   }
 
   return {
@@ -66,7 +66,7 @@ export function loadConfig(): AppConfig {
     },
     sandbox: {
       image: env("SANDBOX_IMAGE", "assistant-sandbox:local"),
-      shellMode,
+      shellMode: "sandbox",
       workspaceDir: env("WORKSPACE_DIR", "."),
     },
     logLevel: env("LOG_LEVEL", "info"),

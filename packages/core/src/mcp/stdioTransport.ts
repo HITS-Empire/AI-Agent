@@ -4,7 +4,8 @@ import type { JsonRpcMessage, Transport } from "./jsonrpc";
 export interface StdioTransportOptions {
   command: string;
   args?: string[];
-  env?: Record<string, string>;
+  env?: NodeJS.ProcessEnv;
+  inheritEnv?: boolean;
   cwd?: string;
   /** Строки stderr сервера (логи MCP-сервера, не протокол). */
   onStderr?: (line: string) => void;
@@ -26,7 +27,10 @@ export class StdioTransport implements Transport {
   ): Promise<void> {
     const child = spawn(this.options.command, this.options.args ?? [], {
       cwd: this.options.cwd,
-      env: { ...process.env, ...this.options.env },
+      env:
+        this.options.inheritEnv === false
+          ? (this.options.env ?? {})
+          : { ...process.env, ...this.options.env },
       stdio: ["pipe", "pipe", "pipe"],
       // npx/uvx на Windows — это .cmd. Shell для всех команд прячет ENOENT:
       // cmd.exe стартует и сразу выходит с кодом 1, и «команды нет» неотличимо от падения сервера.

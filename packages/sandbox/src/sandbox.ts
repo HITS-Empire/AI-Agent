@@ -1,6 +1,15 @@
 import { spawn } from "node:child_process";
-import { mkdir, readdir, realpath } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { assertCommandAllowed, DEFAULT_ALLOWLIST } from "./allowlist";
 import {
   sandboxContainerName,
@@ -31,17 +40,32 @@ export interface SandboxRunnerOptions {
   ) => void;
 }
 
-/**
- * Контейнер на сессию. Повторный вызов с тем же sessionId переиспользует его.
- * docker.sock и секреты хоста внутрь не монтируются.
- */
+interface SandboxStdioServer {
+  command: string;
+  args?: string[];
+  cwd?: string;
+  env?: Record<string, string>;
+}
+
+interface SandboxRunner extends ShellRunner {
+  stdio(server: SandboxStdioServer): Promise<{
+    command: string;
+    args: string[];
+    inheritEnv: false;
+    env: NodeJS.ProcessEnv;
+  }>;
+  close(): Promise<void>;
+}
+
+/** Запустить отдельный контейнер для этого экземпляра сессии по первому запросу */
 export function createSandboxRunner(
   options: SandboxRunnerOptions,
-): ShellRunner {
+): SandboxRunner {
   const dockerBin = options.dockerBin ?? "docker";
-  const name = sandboxContainerName(options.sessionId);
-  const uid = process.getuid?.() ?? 1000;
-  const gid = process.getgid?.() ?? 1000;
+  const name = sandboxContainerName(`${options.sessionId}:${randomUUID()}`);
+  const uid = process.getuid?.() || 1000;
+  const gid = process.getgid?.() || 1000;
+  const envDirs: string[] = [];
   let ready: Promise<void> | undefined;
 
   const ensure = (): Promise<void> => {
@@ -56,22 +80,27 @@ export function createSandboxRunner(
     return ready;
   };
 
+  const containerCwd = async (directory?: string): Promise<string> => {
+    if (!directory) return "/workspace";
+    const workspace = await realpath(options.workspaceDir);
+    const path = relative(
+      workspace,
+      await realpath(resolve(workspace, directory)),
+    );
+    if (path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) {
+      throw new Error("cwd вне workspace");
+    }
+    return path ? `/workspace/${path.split(sep).join("/")}` : "/workspace";
+  };
+
   return {
     kind: "sandbox",
     shellName: "bash (docker)",
     async run(command, runOptions) {
       if (!command.trim()) throw new Error("пустая команда");
       assertCommandAllowed(command, options.allowlist ?? DEFAULT_ALLOWLIST);
+      const cwd = await containerCwd(runOptions?.cwd);
       await ensure();
-      let cwd = "/workspace";
-      if (runOptions?.cwd) {
-        const workspace = await realpath(options.workspaceDir);
-        const path = relative(workspace, await realpath(runOptions.cwd));
-        if (path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) {
-          throw new Error("cwd вне workspace");
-        }
-        if (path) cwd = `/workspace/${path.split(sep).join("/")}`;
-      }
       const timeoutMs = runOptions?.timeoutMs ?? 30_000;
       const timeoutSec = Math.max(1, Math.ceil(timeoutMs / 1000));
       const started = Date.now();
@@ -93,6 +122,73 @@ export function createSandboxRunner(
         "песочница: команда",
       );
       return { ...result, timedOut };
+    },
+    async stdio(server) {
+      if (!server.command.trim() || server.command.startsWith("-")) {
+        throw new Error(
+          "MCP stdio: укажите исполняемый файл внутри контейнера",
+        );
+      }
+      const cwd = await containerCwd(server.cwd);
+      const args = ["exec", "-i", "-u", `${uid}:${gid}`, "-w", cwd];
+      const variables = Object.entries(server.env ?? {});
+      for (const [key, value] of variables) {
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) || /[\r\n\0]/.test(value)) {
+          throw new Error(
+            "MCP stdio: переменные окружения должны быть однострочными",
+          );
+        }
+      }
+      await ensure();
+      if (variables.length) {
+        // Docker читает значения из файла и получает в аргументах только его путь
+        const directory = await mkdtemp(join(tmpdir(), "assistant-mcp-env-"));
+        envDirs.push(directory);
+        const path = join(directory, "server.env");
+        await writeFile(
+          path,
+          variables.map(([key, value]) => `${key}=${value}\n`).join(""),
+          {
+            mode: 0o600,
+            flag: "wx",
+          },
+        );
+        args.push("--env-file", path);
+      }
+      args.push(name, server.command, ...(server.args ?? []));
+      return {
+        command: dockerBin,
+        args,
+        inheritEnv: false,
+        env: sanitizedEnv(),
+      };
+    },
+    async close() {
+      await ready?.catch(() => undefined);
+      try {
+        if (liveContainers.has(name)) {
+          const result = await runDocker(
+            dockerBin,
+            ["rm", "-fv", name],
+            20_000,
+          );
+          if (
+            result.exitCode !== 0 &&
+            !/No such container/i.test(result.stderr)
+          ) {
+            throw new Error(
+              result.stderr.trim() || "не удалось удалить песочницу",
+            );
+          }
+          liveContainers.delete(name);
+        }
+      } finally {
+        await Promise.all(
+          envDirs
+            .splice(0)
+            .map((dir) => rm(dir, { recursive: true, force: true })),
+        );
+      }
     },
   };
 }

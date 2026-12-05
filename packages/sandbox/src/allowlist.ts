@@ -50,6 +50,7 @@ export const DEFAULT_ALLOWLIST = [
   "printf",
   "ps",
   "pwd",
+  "pwsh",
   "python",
   "python3",
   "realpath",
@@ -79,6 +80,7 @@ export const DEFAULT_ALLOWLIST = [
   "which",
   "whoami",
   "xargs",
+  "zsh",
   "[",
 ] as const;
 

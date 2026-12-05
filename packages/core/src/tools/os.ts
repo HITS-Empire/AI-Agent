@@ -33,22 +33,18 @@ export function formatCommandResult(
   return parts.join("\n");
 }
 
-/**
- * Команда оболочки. В режиме host реестр спрашивает владельца (`dangerous`).
- * В песочнице подтверждение не нужно: команда и так изолирована.
- */
+/** Выполнить команду в песочнице */
 export function shellTool(options: {
   getRunner: (ctx: ToolContext) => CommandRunner | Promise<CommandRunner>;
-  host?: boolean;
 }): Tool<{ command: string; cwd?: string; timeout_sec?: number }> {
   return {
     name: "shell",
     description:
-      "Выполнить команду. Linux — bash, macOS — zsh, Windows — PowerShell 7 (pwsh, не 5.1). " +
-      "По умолчанию команда идёт в песочницу. На хосте владелец подтверждает каждый запуск. " +
+      "Выполнить команду в Linux-контейнере Docker. По умолчанию используется Bash. " +
+      "Для другой оболочки укажи zsh -c или pwsh -NoProfile -NonInteractive -Command. " +
       "Указывай cwd для работы в подкаталоге, чтобы загрузить его AGENTS.md. " +
       "По умолчанию cwd — корень workspace. Таймаут timeout_sec, по умолчанию 30, максимум 120.",
-    dangerous: options.host === true,
+    dangerous: false,
     parameters: {
       type: "object",
       properties: {
@@ -89,12 +85,8 @@ export function shellTool(options: {
       }
       await ctx.requireInstructions?.(cwd);
       const runner = await options.getRunner(ctx);
-      if (runner.kind === "host" && !options.host) {
-        const approved = await ctx.requestApproval(
-          `Выполнить на хосте (${runner.shellName}): ${command.slice(0, 200)}?`,
-        );
-        if (!approved)
-          throw new Error("владелец не подтвердил команду на хосте");
+      if (runner.kind !== "sandbox") {
+        throw new Error("команды выполняются только в Docker-песочнице");
       }
       const result = await runner.run(command, {
         cwd,
@@ -111,7 +103,7 @@ export function osInfoTool(shellName: string): Tool {
   return {
     name: "os_info",
     description:
-      "Краткие сведения об ОС, на которой работает агент: платформа, версия, архитектура, оболочка, число CPU и память.",
+      "Платформа, версия, архитектура, CPU и память сервиса ассистента, а также оболочки, доступные в Docker.",
     parameters: { type: "object", properties: {}, required: [] },
     async execute() {
       return JSON.stringify({
@@ -128,27 +120,17 @@ export function osInfoTool(shellName: string): Tool {
 
 export function listProcessesTool(options: {
   getRunner: (ctx: ToolContext) => CommandRunner | Promise<CommandRunner>;
-  host?: boolean;
 }): Tool {
   return {
     name: "list_processes",
-    description:
-      "Короткий список процессов в той же среде, где выполняется shell. На хосте требуется подтверждение владельца. Не больше 40 строк.",
-    dangerous: options.host === true,
+    description: "Список процессов в Docker-песочнице сессии, до 40 строк.",
     parameters: { type: "object", properties: {}, required: [] },
     async execute(_args, ctx) {
       const runner = await options.getRunner(ctx);
-      if (runner.kind === "host" && !options.host) {
-        const approved = await ctx.requestApproval(
-          "Показать процессы на хосте?",
-        );
-        if (!approved)
-          throw new Error("владелец не подтвердил команду на хосте");
+      if (runner.kind !== "sandbox") {
+        throw new Error("команды выполняются только в Docker-песочнице");
       }
-      const command = runner.shellName.startsWith("pwsh")
-        ? "Get-Process | Select-Object -First 40 Id,ProcessName | Format-Table | Out-String -Width 120"
-        : "ps -eo pid,comm | head -n 40";
-      const result = await runner.run(command, {
+      const result = await runner.run("ps -eo pid,comm | head -n 40", {
         cwd: ctx.workspaceRoot,
         timeoutMs: 15_000,
         signal: ctx.signal,

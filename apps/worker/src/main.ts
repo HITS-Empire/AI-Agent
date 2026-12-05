@@ -10,7 +10,6 @@ import {
   ownerSession,
 } from "@assistant/queue";
 import { createRuntimeFromConfig } from "@assistant/runtime";
-import { stopAllSandboxes } from "@assistant/sandbox";
 
 /**
  * Worker выполняет задачи агента и доставляет напоминания.
@@ -113,9 +112,6 @@ async function main(): Promise<void> {
     await reminders.close();
     await worker.close();
     await reminderPublisher.close();
-    await stopAllSandboxes().catch((error: unknown) =>
-      log.warn({ error: String(error) }, "не удалось остановить песочницы"),
-    );
     await bus.close();
     await bundle.shutdown();
     process.exit(0);

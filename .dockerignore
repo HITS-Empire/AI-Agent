@@ -1,0 +1,7 @@
+.git
+.env*
+.secrets
+**/.env*
+**/.secrets
+**/node_modules
+.pnpm-store

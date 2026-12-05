@@ -84,6 +84,18 @@ const task = (text: string, channel: "cli" | "telegram" = "cli") => ({
   channel,
 });
 
+test("рантайм не запускает MCP stdio без Docker-транспорта", async () => {
+  const errors: string[] = [];
+  const { runtime } = setup(new FakeLlmClient([]), {
+    log: (_level, data) => errors.push(String(data.error)),
+  });
+  const tools = await runtime.connectMcp([
+    { name: "local", transport: "stdio", command: process.execPath },
+  ]);
+  assert.deepEqual(tools, []);
+  assert.deepEqual(errors, ["Error: MCP stdio требует Docker-песочницу"]);
+});
+
 test("задача: инструмент, ответ, события, сохранение истории и расхода", async () => {
   const llm = new FakeLlmClient([
     {

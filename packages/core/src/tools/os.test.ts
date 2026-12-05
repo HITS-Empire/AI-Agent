@@ -44,34 +44,21 @@ test("shell в песочнице не спрашивает подтвержде
   assert.match(text, /ok/);
 });
 
-test("shell на хосте без флага dangerous всё равно спрашивает владельца", async () => {
+test("shell запрещает запуск на хосте даже с подтверждением", async () => {
   const fake = runner("host");
-  const tool = shellTool({ getRunner: () => fake, host: false });
+  const tool = shellTool({ getRunner: () => fake });
   await assert.rejects(
-    tool.execute({ command: "echo hi" }, ctx(false)),
-    /не подтвердил/,
+    tool.execute({ command: "echo hi" }, ctx(true)),
+    /только в Docker/,
   );
   assert.deepEqual(fake.commands, []);
-  const text = await tool.execute({ command: "echo hi" }, ctx(true));
-  assert.match(text, /код 0/);
 });
 
-test("host-режим помечает shell как dangerous", () => {
-  const tool = shellTool({ getRunner: () => runner("host"), host: true });
-  assert.equal(tool.dangerous, true);
-});
-
-test("список процессов на хосте требует подтверждения", async () => {
+test("список процессов запрещает запуск на хосте даже с подтверждением", async () => {
   const fake = runner("host");
-  assert.equal(
-    listProcessesTool({ getRunner: () => fake, host: true }).dangerous,
-    true,
-  );
   const tool = listProcessesTool({ getRunner: () => fake });
-  await assert.rejects(tool.execute({}, ctx(false)), /не подтвердил/);
+  await assert.rejects(tool.execute({}, ctx(true)), /только в Docker/);
   assert.deepEqual(fake.commands, []);
-  await tool.execute({}, ctx(true));
-  assert.equal(fake.commands.length, 1);
 });
 
 test("os_info — JSON без домашних путей", async () => {

@@ -18,6 +18,7 @@ import {
   type ModelUsage,
   type ToolRegistry,
   type Tracer,
+  type Transport,
 } from "@assistant/core";
 import type { AgentEvent, Channel } from "@assistant/shared";
 import { buildSystemPrompt, type PromptParts } from "./prompt";
@@ -135,26 +136,40 @@ export class AgentRuntime {
   constructor(private readonly deps: RuntimeDeps) {}
 
   /** Подключить MCP-серверы и зарегистрировать их инструменты. Недоступный сервер не мешает остальным. */
-  async connectMcp(servers: McpServerConfig[]): Promise<string[]> {
+  async connectMcp(
+    servers: McpServerConfig[],
+    createStdio?: (
+      server: Extract<McpServerConfig, { transport: "stdio" }>,
+    ) => Promise<Transport>,
+  ): Promise<string[]> {
     const names: string[] = [];
     for (const server of servers) {
-      const client: McpClient = new McpClient(server, {
-        onLog: (line) =>
-          this.log("info", { mcp: server.name }, line.slice(0, 500)),
-        // сервер изменил набор инструментов — перерегистрируем его инструменты
-        onToolsChanged: () => void this.refreshMcpTools(client),
-      });
+      let client: McpClient | undefined;
       try {
-        await client.connect();
-        names.push(...(await registerMcpTools(client, this.deps.tools)));
-        this.mcpClients.push(client);
+        const transport =
+          server.transport === "stdio"
+            ? await createStdio?.(server)
+            : undefined;
+        if (server.transport === "stdio" && !transport) {
+          throw new Error("MCP stdio требует Docker-песочницу");
+        }
+        const connected: McpClient = new McpClient(server, {
+          transport,
+          onLog: (line) =>
+            this.log("info", { mcp: server.name }, line.slice(0, 500)),
+          onToolsChanged: () => void this.refreshMcpTools(connected),
+        });
+        client = connected;
+        await connected.connect();
+        names.push(...(await registerMcpTools(connected, this.deps.tools)));
+        this.mcpClients.push(connected);
       } catch (error) {
         this.log(
           "warn",
           { mcp: server.name, error: String(error) },
           "MCP-сервер недоступен",
         );
-        await client.close().catch(() => undefined);
+        await client?.close().catch(() => undefined);
       }
     }
     return names;

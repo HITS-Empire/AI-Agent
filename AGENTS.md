@@ -10,7 +10,7 @@
   Цикл агента, tool calling, MCP-клиент (JSON-RPC 2.0 по stdio и Streamable HTTP), compaction, AGENTS.md/SKILL.md — пишем сами.
 - Open-source агентов (Codex, OpenHands, OpenClaw, Aider, …) можно читать для вдохновения, копировать код нельзя.
 - Все вызовы моделей (чат и эмбеддинги) — только через LiteLLM (`GatewayClient`, алиасы `assistant-*`). Прямой запрос к провайдеру — нарушение задания.
-- Все shell-команды и код агента по умолчанию выполняются в Docker-песочнице. Host-shell — только по явному подтверждению владельца.
+- Shell-команды, запускаемый агентом код и локальные MCP-серверы работают в Docker-песочнице.
 
 ## Стек и структура
 
@@ -18,7 +18,7 @@
 - `packages/shared` — конфиг, логгер (pino, JSON), общие типы (`AgentTask`, `AgentEvent`). Меняем контракты только вдвоём.
 - `packages/core` — цикл агента, LLM-клиент, реестр инструментов, compaction, AGENTS.md, SKILL.md, MCP.
 - `packages/memory` — Postgres + pgvector: сессии, саммари, факты.
-- `packages/sandbox` — песочница (docker) и host-shell (pwsh 7 / bash / zsh).
+- `packages/sandbox` — Docker-песочница (Bash, Zsh, PowerShell 7).
 - `packages/queue` — общая очередь задач (BullMQ/Redis) и события в интерфейсы.
 - `packages/integrations` — интеграции без LLM: календари (Radicale/CalDAV, TSU.InTime, iCal), умный дом Алисы, поиск.
 - `skills/<name>/SKILL.md` — встроенные навыки агента (стандарт SKILL.md).

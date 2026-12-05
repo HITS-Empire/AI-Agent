@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSandboxRunner, stopAllSandboxes } from "./sandbox";
+import { createSandboxRunner } from "./sandbox";
 
 function dockerOk(args: string[]): Promise<boolean> {
   return new Promise((resolve) => {
@@ -25,7 +25,7 @@ const dockerReady = await dockerOk(["info"]);
 const imageReady = dockerReady && (await dockerOk(["image", "inspect", image]));
 
 test(
-  "песочница: изоляция сети, маска .env, allowlist, rm не трогает хост",
+  "песочница: оболочки в Docker, изоляция сети и файлов хоста, маска .env, allowlist",
   {
     skip:
       (!dockerReady && "нет docker") ||
@@ -58,9 +58,12 @@ test(
       mountProjectDependencies: projectImage,
     });
     try {
-      const hello = await runner.run("echo привет && pwd");
+      const hello = await runner.run(
+        "test -f /.dockerenv && uname -s && echo привет && pwd",
+      );
       assert.equal(hello.exitCode, 0, hello.stderr);
       assert.match(hello.stdout, /привет/);
+      assert.match(hello.stdout, /^Linux\n/);
       assert.match(hello.stdout, /\/workspace/);
       if (projectImage) {
         const toolchain = await runner.run(
@@ -68,6 +71,14 @@ test(
         );
         assert.equal(toolchain.exitCode, 0, toolchain.stderr);
         assert.match(toolchain.stdout, /^v22\.\S+\n10\.\S+\ntsx-ok\n$/);
+        const zsh = await runner.run("zsh -c 'echo $ZSH_VERSION'");
+        assert.equal(zsh.exitCode, 0, zsh.stderr);
+        assert.match(zsh.stdout, /^\d+\.\d+/);
+        const pwsh = await runner.run(
+          "pwsh -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.Major'",
+        );
+        assert.equal(pwsh.exitCode, 0, pwsh.stderr);
+        assert.ok(Number(pwsh.stdout.trim()) >= 7, pwsh.stdout);
       }
       const location = await runner.run("pwd", { cwd: subdirectory });
       assert.equal(location.exitCode, 0, location.stderr);
@@ -82,11 +93,14 @@ test(
       const net = await runner.run("curl -I https://example.com || true");
       assert.equal(/HTTP\/[12]/.test(net.stdout), false);
 
-      const wiped = await runner.run("rm -rf / || true; cat keep.txt");
-      assert.match(wiped.stdout, /keep/);
+      const isolation = await runner.run(
+        `test ! -e "${outside}" && test ! -S /var/run/docker.sock && cat keep.txt`,
+      );
+      assert.equal(isolation.exitCode, 0, isolation.stderr);
+      assert.match(isolation.stdout, /keep/);
       assert.equal(await readFile(outside, "utf8"), "host-ok");
     } finally {
-      await stopAllSandboxes();
+      await runner.close();
       await rm(root, { recursive: true, force: true });
       await rm(outside, { force: true });
     }
