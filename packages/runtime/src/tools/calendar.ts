@@ -14,26 +14,57 @@ export function calendarTools(sources: CalendarToolSources): Tool[] {
   const list: Tool<{ from: string; to: string }> = {
     name: "calendar_list",
     description:
-      "События личного календаря и внешнее расписание между from и to (ISO 8601 с часовым поясом). Личные id начинаются с personal:, чужие — только чтение.",
+      "События личного календаря и внешнее расписание между from и to (ISO 8601 с часовым поясом). Личные id начинаются с personal:, чужие — только чтение. При частичном сбое возвращает { events, unavailableSources }: перечисли недоступные источники и не делай вывод о свободном времени по неполным данным.",
     parameters: rangeSchema("Начало диапазона", "Конец диапазона"),
     async execute(args) {
       const { from, to } = range(args.from, args.to);
+      const inputs: Array<{
+        name: string;
+        prefix: string;
+        read(): Promise<CalendarEvent[]>;
+      }> = [];
+      const { personal, external } = sources;
+      if (personal) {
+        inputs.push({
+          name: "личный календарь",
+          prefix: "personal",
+          read: () => personal.listEvents(from, to),
+        });
+      }
+      if (external) {
+        inputs.push({
+          name: external.name,
+          prefix: external.name.includes("InTime") ? "intime" : "ext",
+          read: () => external.getEvents(from, to),
+        });
+      }
+      const results = await Promise.allSettled(
+        inputs.map(async (input) => input.read()),
+      );
       const events: CalendarEvent[] = [];
-      if (sources.personal) {
-        for (const event of await sources.personal.listEvents(from, to)) {
-          events.push({ ...event, id: prefixed(event.id, "personal") });
+      const unavailableSources: string[] = [];
+      for (const [index, result] of results.entries()) {
+        const { name, prefix } = inputs[index]!;
+        if (result.status === "rejected") {
+          unavailableSources.push(name);
+        } else {
+          for (const event of result.value) {
+            events.push({ ...event, id: prefixed(event.id, prefix) });
+          }
         }
       }
-      if (sources.external) {
-        const prefix = sources.external.name.includes("InTime")
-          ? "intime"
-          : "ext";
-        for (const event of await sources.external.getEvents(from, to)) {
-          events.push({ ...event, id: prefixed(event.id, prefix) });
-        }
+      if (
+        unavailableSources.length > 0 &&
+        unavailableSources.length === inputs.length
+      ) {
+        throw new Error(
+          `Недоступны источники календаря: ${unavailableSources.join(", ")}`,
+        );
       }
       events.sort((a, b) => a.start.localeCompare(b.start));
-      return JSON.stringify(events);
+      return JSON.stringify(
+        unavailableSources.length > 0 ? { unavailableSources, events } : events,
+      );
     },
   };
 

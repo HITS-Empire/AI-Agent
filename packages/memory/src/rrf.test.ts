@@ -61,3 +61,29 @@ test("sanitizeHistory: убирает tool без вызова и вызовы �
     ["a"],
   );
 });
+
+test("sanitizeHistory: старая перемешанная сессия сохраняет текст диалога", () => {
+  const first = { role: "user", content: "Из Telegram" } as const;
+  const second = { role: "user", content: "Из CLI" } as const;
+  const reply = { role: "assistant", content: "Ответ" } as const;
+  assert.deepEqual(
+    sanitizeHistory([
+      first,
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [
+          {
+            id: "a",
+            type: "function",
+            function: { name: "t", arguments: "{}" },
+          },
+        ],
+      },
+      second,
+      reply,
+      { role: "tool", tool_call_id: "a", content: "Опоздавший результат" },
+    ]),
+    [first, second, reply],
+  );
+});

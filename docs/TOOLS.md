@@ -38,21 +38,22 @@ A пишет навыки и проверяет их на живой модел�
 
 ### Календарь (`skills/calendar`)
 
-`integrations/src/calendar/caldav.ts` и `icsParse.ts` — свой CalDAV и VEVENT, без tsdav. Если PROPFIND не отдаёт тело, событие читается GET-ом по ссылке `.ics`.
-`calendar_list` сливает личный календарь и внешний источник, если он передан.
-`calendar_delete` для `intime:` и `ext:` отвечает «только чтение».
+`integrations/src/calendar/caldav.ts` — CalDAV-клиент. Если PROPFIND не отдаёт тело, событие читается GET-ом по ссылке `.ics`.
+`icsParse.ts` раскрывает повторы в запрошенном диапазоне через `ical.js`, учитывает переносы, отмены и исключения.
+`calendar_list` объединяет доступные события. При частичном сбое он возвращает `{ events, unavailableSources }`. Если ни один настроенный источник не ответил, инструмент возвращает ошибку.
+`calendar_delete` для `intime:` и `ext:` отвечает «только чтение». Отдельные повторы личных событий редактируются в приложении календаря.
 
-| Инструмент        | Аргументы                                                                      | Результат                                 |
-| ----------------- | ------------------------------------------------------------------------------ | ----------------------------------------- |
-| `web_search`      | `query: string`, `limit?: number` (до 10)                                      | JSON-массив `{ title, url, snippet }`     |
-| `fetch_url`       | `url: string`, `max_chars?: number`                                            | Заголовок, итоговый URL и текст страницы  |
-| `create_reminder` | `text: string`, `at: string` (ISO 8601), `cron?: string` (5 полей, Asia/Tomsk) | `{ id, text, nextAt }`                    |
-| `list_reminders`  | —                                                                              | JSON-массив `{ id, text, nextAt, cron? }` |
-| `cancel_reminder` | `id: string`                                                                   | `"Отменено"` или ошибка                   |
-| `calendar_list`   | `from: string`, `to: string`                                                   | JSON-массив `CalendarEvent`, по времени   |
-| `calendar_add`    | `title`, `start`, `end?` (по умолчанию +1 ч), `location?`, `description?`      | `{ id, ... }` созданного события          |
-| `calendar_delete` | `id: string`                                                                   | `"Удалено"`; для InTime — «только чтение» |
-| `schedule`        | `from: string`, `to: string`                                                   | Только пары из InTime                     |
+| Инструмент        | Аргументы                                                                      | Результат                                                 |
+| ----------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| `web_search`      | `query: string`, `limit?: number` (до 10)                                      | JSON-массив `{ title, url, snippet }`                     |
+| `fetch_url`       | `url: string`, `max_chars?: number`                                            | Заголовок, итоговый URL и текст страницы                  |
+| `create_reminder` | `text: string`, `at: string` (ISO 8601), `cron?: string` (5 полей, Asia/Tomsk) | `{ id, text, nextAt }`                                    |
+| `list_reminders`  | —                                                                              | JSON-массив `{ id, text, nextAt, cron? }`                 |
+| `cancel_reminder` | `id: string`                                                                   | `"Отменено"` или ошибка                                   |
+| `calendar_list`   | `from: string`, `to: string`                                                   | События по времени и список источников при частичном сбое |
+| `calendar_add`    | `title`, `start`, `end?` (по умолчанию +1 ч), `location?`, `description?`      | `{ id, ... }` созданного события                          |
+| `calendar_delete` | `id: string`                                                                   | `"Удалено"`; для InTime — «только чтение»                 |
+| `schedule`        | `from: string`, `to: string`                                                   | Только пары из InTime                                     |
 
 `CalendarEvent` — `packages/integrations/src/calendar/types.ts`.
 Группа по умолчанию — `INTIME_DEFAULT_GROUP_ID` (972302), если `INTIME_GROUP_ID` пуст.

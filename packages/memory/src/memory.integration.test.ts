@@ -71,6 +71,39 @@ describe(
       assert.deepEqual(loaded.slice(1), messages.slice(2));
     });
 
+    test("compaction сохраняет границу хвоста в старой перемешанной истории", async () => {
+      const memory = new ShortTermMemory(pool);
+      const legacy = `${owner}:legacy`;
+      await memory.ensureSession(legacy, owner);
+      const messages: ChatMessage[] = [
+        { role: "user", content: "Старая реплика" },
+        {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            {
+              id: "a",
+              type: "function",
+              function: { name: "test", arguments: "{}" },
+            },
+          ],
+        },
+        { role: "user", content: "Сохранённая реплика CLI" },
+        { role: "assistant", content: "Ответ CLI" },
+        { role: "tool", tool_call_id: "a", content: "Опоздавший результат" },
+        { role: "assistant", content: "Ответ Telegram" },
+      ];
+      for (const message of messages) {
+        await memory.append(legacy, "cli", message);
+      }
+      await memory.compact(legacy, "Сводка старой реплики", 3);
+      assert.deepEqual((await memory.load(legacy)).slice(1), [
+        messages[2],
+        messages[3],
+        messages[5],
+      ]);
+    });
+
     test("долговременная: вектор + полнотекст, дедупликация, forget", async () => {
       const memory = new LongTermMemory(pool, { embedder, embedModel: "fake" });
       await memory.remember(owner, "Владелец пьёт кофе без сахара", ["еда"]);

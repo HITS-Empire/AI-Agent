@@ -25,6 +25,7 @@ import { buildSystemPrompt, type PromptParts } from "./prompt";
 
 /** Хранилище истории сессии (ShortTermMemory на Postgres или память процесса в тестах). */
 export interface SessionStore {
+  lock?(sessionId: string): Promise<SessionLock>;
   ensureSession(sessionId: string, ownerId: string): Promise<void>;
   append(
     sessionId: string,
@@ -37,6 +38,11 @@ export interface SessionStore {
     summary: string,
     keptMessages: number,
   ): Promise<number>;
+}
+
+interface SessionLock {
+  sessions: SessionStore;
+  release(): Promise<void>;
 }
 
 export interface FactStore {
@@ -237,6 +243,7 @@ export class AgentRuntime {
       "assistant.channel": input.channel,
       "input.value": input.text.slice(0, 4000),
     });
+    let lockedSession: SessionLock | undefined;
 
     try {
       const context = new ContextManager({
@@ -256,9 +263,11 @@ export class AgentRuntime {
       const user: ChatMessage = { role: "user", content: input.text };
       context.assertFits([user]);
 
-      await deps.sessions.ensureSession(input.sessionId, input.ownerId);
+      lockedSession = await deps.sessions.lock?.(input.sessionId);
+      const sessions = lockedSession?.sessions ?? deps.sessions;
+      await sessions.ensureSession(input.sessionId, input.ownerId);
       const [history, facts, profile, agentsMd, skills] = await Promise.all([
-        deps.sessions.load(input.sessionId),
+        sessions.load(input.sessionId),
         this.safe(
           "recall",
           () => deps.facts?.recall(input.ownerId, input.text, 6),
@@ -288,7 +297,7 @@ export class AgentRuntime {
       };
       context.assertFits([system, user]);
       const messages: ChatMessage[] = [system, ...history, user];
-      await deps.sessions.append(input.sessionId, input.channel, user);
+      await sessions.append(input.sessionId, input.channel, user);
 
       emit({ type: "status", taskId, text: "думаю…" });
       const result = await runAgent({
@@ -320,7 +329,7 @@ export class AgentRuntime {
           requestApproval: hooks.requestApproval ?? (async () => false),
         },
         onMessage: (message) =>
-          deps.sessions.append(input.sessionId, input.channel, message),
+          sessions.append(input.sessionId, input.channel, message),
         beforeStep: async (current, info) => {
           if (pendingInstructions.size > 0) {
             for (const [path, file] of pendingInstructions) {
@@ -342,7 +351,7 @@ export class AgentRuntime {
           if (!compaction) return;
           compactions.push(compaction);
           if (compaction.kind === "summarized" && compaction.summary) {
-            await deps.sessions.compact(
+            await sessions.compact(
               input.sessionId,
               compaction.summary,
               compaction.keptMessages,
@@ -450,6 +459,7 @@ export class AgentRuntime {
       throw error;
     } finally {
       root.end();
+      await lockedSession?.release();
     }
   }
 

@@ -136,3 +136,53 @@ test("календарь: час по умолчанию, слияние и то
   assert.equal(pairs[0]?.id, "intime:pair-1");
   assert.equal(pairs[0]?.title, "Математика");
 });
+
+test("календарь: частичный сбой сохраняет события и явно сообщает о неполноте", async () => {
+  const from = "2026-11-27T00:00:00+07:00";
+  const to = "2026-11-28T00:00:00+07:00";
+  const event: CalendarEvent = {
+    id: "uid-1",
+    title: "Встреча",
+    start: "2026-11-27T08:00:00.000Z",
+    end: "2026-11-27T09:00:00.000Z",
+    source: "caldav",
+  };
+  let personalAvailable = true;
+  let externalAvailable = false;
+  const [list] = calendarTools({
+    personal: {
+      async listEvents() {
+        if (!personalAvailable) throw new Error("offline");
+        return [event];
+      },
+      async createEvent() {
+        throw new Error("unexpected");
+      },
+      async deleteEvent() {
+        throw new Error("unexpected");
+      },
+    },
+    external: {
+      name: "TSU.InTime",
+      async getEvents() {
+        if (!externalAvailable) throw new Error("offline");
+        return [];
+      },
+    },
+  });
+  assert.deepEqual(JSON.parse(await list!.execute({ from, to }, ctx)), {
+    events: [{ ...event, id: "personal:uid-1" }],
+    unavailableSources: ["TSU.InTime"],
+  });
+  personalAvailable = false;
+  externalAvailable = true;
+  assert.deepEqual(JSON.parse(await list!.execute({ from, to }, ctx)), {
+    events: [],
+    unavailableSources: ["личный календарь"],
+  });
+  externalAvailable = false;
+  await assert.rejects(
+    () => list!.execute({ from, to }, ctx),
+    /Недоступны источники календаря: личный календарь, TSU\.InTime/,
+  );
+});

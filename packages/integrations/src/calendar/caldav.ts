@@ -1,5 +1,5 @@
 import type { CalendarEvent, PersonalCalendar } from "./types";
-import { formatEventIcs, overlaps, parseIcs } from "./icsParse";
+import { formatEventIcs, icsEventId, parseIcs } from "./icsParse";
 
 export interface CalDavOptions {
   /** Коллекция календаря, например http://127.0.0.1:5232/owner/personal/ */
@@ -80,10 +80,9 @@ export function createCalDavCalendar(options: CalDavOptions): PersonalCalendar {
         }
       }
       for (const ics of bodies) {
-        for (const event of parseIcs(ics)) {
-          if (!overlaps(event, from, to)) continue;
+        for (const event of parseIcs(ics, { from, to })) {
           events.push({
-            id: event.uid,
+            id: icsEventId(event),
             title: event.title,
             start: event.start.toISOString(),
             end: event.end.toISOString(),
@@ -123,6 +122,9 @@ export function createCalDavCalendar(options: CalDavOptions): PersonalCalendar {
     },
 
     async deleteEvent(id) {
+      if (id.startsWith("recurrence:")) {
+        throw new Error("Измените отдельный повтор в приложении календаря");
+      }
       const response = await request(
         `${collection}${encodeURIComponent(id)}.ics`,
         { method: "DELETE" },

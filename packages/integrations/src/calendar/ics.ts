@@ -1,6 +1,6 @@
 import { assertPublicHttpUrl, type ResolveHost } from "../search/ssrf";
 import type { CalendarEvent, ExternalScheduleSource } from "./types";
-import { overlaps, parseIcs } from "./icsParse";
+import { icsEventId, parseIcs } from "./icsParse";
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
@@ -38,16 +38,14 @@ export class IcsSource implements ExternalScheduleSource {
       throw new Error("iCal-фид: слишком много редиректов");
     }
     if (!response.ok) throw new Error(`iCal-фид HTTP ${response.status}`);
-    return parseIcs(await response.text())
-      .filter((event) => overlaps(event, from, to))
-      .map((event) => ({
-        id: event.uid,
-        title: event.title,
-        start: event.start.toISOString(),
-        end: event.end.toISOString(),
-        location: event.location,
-        description: event.description,
-        source: this.name,
-      }));
+    return parseIcs(await response.text(), { from, to }).map((event) => ({
+      id: icsEventId(event),
+      title: event.title,
+      start: event.start.toISOString(),
+      end: event.end.toISOString(),
+      location: event.location,
+      description: event.description,
+      source: this.name,
+    }));
   }
 }

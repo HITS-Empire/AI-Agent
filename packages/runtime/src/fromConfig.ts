@@ -85,7 +85,9 @@ export async function createRuntimeFromConfig(
 
   const pool = createPool(config.databaseUrl);
   await migrate(pool, EMBEDDING_DIMENSIONS);
-  const sessions = new ShortTermMemory(pool);
+  // Задачи держат соединение сессии до ответа, оставляя пул фактов и расхода свободным
+  const sessionPool = createPool(config.databaseUrl);
+  const sessions = new ShortTermMemory(sessionPool);
   const profile = new ProfileStore(pool);
   const usageStore = new UsageStore(pool);
   const longTerm = new LongTermMemory(pool, {
@@ -210,7 +212,7 @@ export async function createRuntimeFromConfig(
       );
       await reminders.close();
       await tracing?.shutdown();
-      await pool.end();
+      await Promise.all([sessionPool.end(), pool.end()]);
     },
   };
 }

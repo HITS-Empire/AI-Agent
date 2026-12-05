@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
 import {
   collectAgentsMd,
   estimateTokens,
@@ -16,6 +18,7 @@ import {
   type ModelUsage,
 } from "@assistant/core";
 import type { AgentEvent } from "@assistant/shared";
+import { createPool, migrate, ShortTermMemory } from "@assistant/memory";
 import {
   AgentRuntime,
   InMemorySessionStore,
@@ -83,6 +86,106 @@ const task = (text: string, channel: "cli" | "telegram" = "cli") => ({
   ownerId: "owner",
   channel,
 });
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+test(
+  "Postgres: CLI ждёт незавершённый вызов инструмента из Telegram в другом рантайме",
+  { skip: !databaseUrl && "нет TEST_DATABASE_URL", timeout: 15_000 },
+  async () => {
+    const workerPool = createPool(databaseUrl!);
+    const cliPool = createPool(databaseUrl!);
+    const ownerId = `test-${randomUUID()}`;
+    const sessionId = `${ownerId}:main`;
+    let enterTool!: () => void;
+    let releaseTool!: () => void;
+    const enteredTool = new Promise<void>((resolve) => {
+      enterTool = resolve;
+    });
+    const toolGate = new Promise<void>((resolve) => {
+      releaseTool = resolve;
+    });
+    const workerSessions = new ShortTermMemory(workerPool);
+    const cliSessions = new ShortTermMemory(cliPool);
+    const tools = new ToolRegistry();
+    tools.register({
+      name: "hold",
+      description: "Дождаться продолжения теста",
+      parameters: { type: "object" },
+      async execute() {
+        enterTool();
+        await toolGate;
+        return "Получен результат";
+      },
+    });
+    const workerLlm = new FakeLlmClient([
+      { toolCalls: [{ name: "hold", args: {} }] },
+      { text: "Ответ Telegram" },
+    ]);
+    const cliLlm = new FakeLlmClient([{ text: "Ответ CLI" }]);
+    const worker = setup(workerLlm, {
+      sessions: workerSessions,
+      tools,
+    }).runtime;
+    const cli = setup(cliLlm, { sessions: cliSessions }).runtime;
+    const turns: Promise<unknown>[] = [];
+    try {
+      await migrate(workerPool, 1024);
+      const telegramTurn = worker.run({
+        ...task("Вопрос Telegram", "telegram"),
+        ownerId,
+        sessionId,
+      });
+      turns.push(telegramTurn);
+      await Promise.race([enteredTool, telegramTurn]);
+      turns.push(cli.run({ ...task("Вопрос CLI"), ownerId, sessionId }));
+      // Дожидаемся ожидания advisory lock на стороне Postgres, а не случайной задержки CLI
+      let waiting = false;
+      for (let i = 0; i < 80 && !waiting && cliLlm.requests.length === 0; i++) {
+        const { rows } = await cliPool.query<{ waiting: boolean }>(
+          `SELECT EXISTS (
+             SELECT 1 FROM pg_locks
+             WHERE locktype = 'advisory' AND NOT granted
+               AND ((classid::bigint << 32) | objid::bigint) = hashtextextended($1, 0)
+               AND database = (
+                 SELECT oid FROM pg_database WHERE datname = current_database()
+               )
+           ) AS waiting`,
+          [`assistant:session:${sessionId}`],
+        );
+        waiting = rows[0]!.waiting;
+        if (!waiting) await pause(25);
+      }
+      assert.equal(waiting, true);
+      assert.equal(cliLlm.requests.length, 0);
+      releaseTool();
+      await Promise.all(turns);
+
+      const history = await cliSessions.load(sessionId);
+      assert.deepEqual(
+        history.map((message) => message.content),
+        [
+          "Вопрос Telegram",
+          null,
+          "Получен результат",
+          "Ответ Telegram",
+          "Вопрос CLI",
+          "Ответ CLI",
+        ],
+      );
+      assert.deepEqual(
+        cliLlm.requests[0]?.messages.slice(1, -1),
+        history.slice(0, 4),
+      );
+    } finally {
+      releaseTool();
+      await Promise.allSettled(turns);
+      await workerPool
+        .query("DELETE FROM sessions WHERE id = $1", [sessionId])
+        .catch(() => undefined);
+      await Promise.all([workerPool.end(), cliPool.end()]);
+    }
+  },
+);
 
 test("рантайм не запускает MCP stdio без Docker-транспорта", async () => {
   const errors: string[] = [];
