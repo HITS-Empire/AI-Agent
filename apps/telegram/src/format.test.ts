@@ -31,11 +31,14 @@ test("длинный ответ разбивается без потери те�
   assert.equal(parts.map((part) => part.slice(header.length)).join(""), text);
 });
 
-test("бот отвечает только владельцу", () => {
-  assert.equal(isOwner(42, "42"), true);
-  assert.equal(isOwner(7, "42"), false);
-  assert.equal(isOwner(undefined, "42"), false);
-  assert.equal(isOwner(42, ""), false);
+test("бот принимает запросы владельца только в личном чате", () => {
+  assert.equal(isOwner(42, "private", "42"), true);
+  assert.equal(isOwner(42, "group", "42"), false);
+  assert.equal(isOwner(42, "supergroup", "42"), false);
+  assert.equal(isOwner(42, undefined, "42"), false);
+  assert.equal(isOwner(7, "private", "42"), false);
+  assert.equal(isOwner(undefined, "private", "42"), false);
+  assert.equal(isOwner(42, "private", ""), false);
 });
 
 test("кнопки подтверждения укладываются в callback_data и разбираются обратно", () => {

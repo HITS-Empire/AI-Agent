@@ -15,7 +15,7 @@ import {
   type ChatMessage,
   type ModelUsage,
 } from "@burmalda/core";
-import type { AgentEvent } from "@burmalda/shared";
+import { PROJECT_NAME, type AgentEvent } from "@burmalda/shared";
 import {
   AgentRuntime,
   InMemorySessionStore,
@@ -119,7 +119,7 @@ test("задача: инструмент, ответ, события, сохра
 
   // system prompt: дата в Asia/Tomsk, профиль; сбой AGENTS.md не уронил задачу
   const system = llm.requests[0]!.messages[0]!.content!;
-  assert.match(system, /бурмалда/);
+  assert.ok(system.includes(PROJECT_NAME));
   assert.match(system, /12:00/);
   assert.match(system, /имя: Саша/);
 });
@@ -208,6 +208,7 @@ test("рантайм показывает вложенные AGENTS.md до пе
 test("compaction: старая часть заменяется сводкой и в памяти процесса, и в хранилище", async () => {
   const long = "x".repeat(900);
   let summaries = 0;
+  const learned: Array<string | null> = [];
   const responder = (request: { messages: ChatMessage[] }) => {
     if (request.messages[0]!.content!.includes("сжимаешь историю")) {
       summaries++;
@@ -218,6 +219,10 @@ test("compaction: старая часть заменяется сводкой и
   const llm = new FakeLlmClient(Array.from({ length: 20 }, () => responder));
   const { runtime, sessions } = setup(llm, {
     context: { window: 2000, compactAt: 0.7 },
+    extractFacts: async (messages) => {
+      learned.push(messages[0]?.content ?? null);
+      return [];
+    },
   });
 
   const events: AgentEvent[] = [];
@@ -226,6 +231,7 @@ test("compaction: старая часть заменяется сводкой и
     const result = await runtime.run(task(`вопрос ${i} ${long}`), {
       onEvent: (e) => events.push(e),
     });
+    await result.background;
     compactions.push(...result.compactions);
   }
 
@@ -235,7 +241,11 @@ test("compaction: старая часть заменяется сводкой и
     events.some((e) => e.type === "status" && e.text.includes("контекст сжат")),
   );
   const history = await sessions.load("owner:main");
-  assert.equal(history[0]!.role, "system");
+  assert.deepEqual(
+    learned,
+    Array.from({ length: 5 }, (_, i) => `вопрос ${i} ${long}`),
+  );
+  assert.equal(history[0]!.role, "assistant");
   assert.equal(
     history[0]!.content,
     `${SUMMARY_PREFIX}\n- сводка №${summaries}`,
@@ -245,6 +255,7 @@ test("compaction: старая часть заменяется сводкой и
   const lastMain = llm.requests
     .filter((r) => !r.messages[0]!.content!.includes("сжимаешь"))
     .at(-1)!;
+  assert.equal(lastMain.messages[1]!.role, "assistant");
   assert.ok(lastMain.messages[1]!.content!.startsWith(SUMMARY_PREFIX));
   assert.ok(lastMain.messages.length <= 6);
 });
@@ -345,6 +356,10 @@ test("задачи одной сессии выполняются по очер�
 
 test("фоновое извлечение фактов сохраняет новые факты", async () => {
   const seen: ChatMessage[][] = [];
+  let releaseExtraction!: () => void;
+  const extractionGate = new Promise<void>((resolve) => {
+    releaseExtraction = resolve;
+  });
   const llm = new FakeLlmClient([
     { text: "Учту." },
     { text: "[]", usage: { prompt_tokens: 50, completion_tokens: 2 } },
@@ -352,12 +367,15 @@ test("фоновое извлечение фактов сохраняет нов
   const { runtime, facts, usage } = setup(llm, {
     extractFacts: async (messages, _known, _session, metered) => {
       seen.push(messages);
+      await extractionGate;
       await metered.chat({ model: "burmalda-fast", messages: [] });
       return ["Владелец учится в ТГУ"];
     },
   });
-  const result = await runtime.run(task("Я учусь в ТГУ"));
-  await result.background;
+  await runtime.run(task("Я учусь в ТГУ"));
+  const closing = runtime.close();
+  setImmediate(releaseExtraction);
+  await closing;
   // расход извлечения записан отдельной строкой журнала
   assert.equal(usage.length, 2);
   assert.equal(usage[1]![0]![0], "burmalda-fast");

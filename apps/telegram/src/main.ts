@@ -17,7 +17,7 @@ import {
 } from "./format";
 
 /**
- * Telegram-бот «бурмалды». Отвечает только владельцу (TELEGRAM_OWNER_ID).
+ * Telegram-бот отвечает только владельцу в личном чате.
  * Текст кладётся в общую очередь, ответы и кнопки подтверждения приходят из events:<sessionId>.
  * Сессия та же, что у CLI, поэтому разговор можно продолжить там.
  */
@@ -40,14 +40,14 @@ async function main(): Promise<void> {
   const bot = new Telegraf(config.telegram.token);
 
   bot.use(async (ctx, next) => {
-    if (!isOwner(ctx.from?.id, ownerId)) return;
+    if (!isOwner(ctx.from?.id, ctx.chat?.type, ownerId)) return;
     await next();
   });
 
   bot.start((ctx) =>
     ctx.reply(
       formatOwnerReply(
-        "Персональный ассистент. Пиши задачу — начатое здесь можно продолжить в CLI.",
+        "Напишите задачу. Начатый здесь разговор можно продолжить в CLI.",
       ),
     ),
   );
@@ -94,11 +94,9 @@ async function main(): Promise<void> {
   );
 
   await bot.telegram
-    .setMyDescription(`${PROJECT_NAME} — персональный ИИ-ассистент`)
+    .setMyDescription(`${PROJECT_NAME}. Общая история с CLI.`)
     .catch(() => undefined);
-  await bot.telegram
-    .setMyShortDescription(`${PROJECT_NAME} — персональный ассистент`)
-    .catch(() => undefined);
+  await bot.telegram.setMyShortDescription(PROJECT_NAME).catch(() => undefined);
 
   const stop = async () => {
     bot.stop("shutdown");

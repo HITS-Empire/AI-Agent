@@ -21,7 +21,7 @@ import {
 } from "@burmalda/queue";
 
 /**
- * CLI «бурмалды».
+ * CLI персонального ассистента.
  * Без флагов — задача в общую очередь и подписка на events:<sessionId> (нужен worker).
  * --direct — рантайм агента прямо в процессе, та же сессия владельца.
  */
@@ -30,9 +30,7 @@ async function main(): Promise<void> {
   const direct = process.argv.includes("--direct");
   const { ownerId, sessionId } = ownerSession();
 
-  stdout.write(
-    `${BANNER}\n  ${PROJECT_NAME} · CLI · ${direct ? "direct" : "queue"} mode\n\n`,
-  );
+  stdout.write(`${BANNER} · CLI · ${direct ? "direct" : "queue"}\n\n`);
 
   const rl = createInterface({ input: stdin, output: stdout });
   const { ask, notify } = lineReader(rl);

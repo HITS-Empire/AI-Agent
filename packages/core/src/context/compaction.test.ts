@@ -12,7 +12,7 @@ import type { ChatMessage } from "../llm/types";
 
 function conversation(turns: number, toolOutput = "результат"): ChatMessage[] {
   const messages: ChatMessage[] = [
-    { role: "system", content: "Ты — бурмалда." },
+    { role: "system", content: "Ты — персональный ассистент." },
   ];
   for (let i = 0; i < turns; i++) {
     messages.push({ role: "user", content: `вопрос ${i} ${"x".repeat(300)}` });
@@ -89,8 +89,8 @@ test("саммаризация: старая часть заменена сво�
   const result = await manager.maybeCompact(messages);
 
   assert.equal(result?.kind, "summarized");
-  assert.equal(messages[0]!.content, "Ты — бурмалда.");
-  assert.equal(messages[1]!.role, "system");
+  assert.equal(messages[0]!.content, "Ты — персональный ассистент.");
+  assert.equal(messages[1]!.role, "assistant");
   assert.ok(messages[1]!.content!.startsWith(SUMMARY_PREFIX));
   // хвост начинается с user и не содержит «осиротевших» tool
   assert.equal(messages[2]!.role, "user");
@@ -127,7 +127,7 @@ test("повторная компакция сворачивает и прошл
   messages.push(...conversation(8).slice(1));
   await manager.maybeCompact(messages);
   const summaries = messages.filter(
-    (m) => m.role === "system" && m.content.startsWith(SUMMARY_PREFIX),
+    (m) => m.role === "assistant" && m.content?.startsWith(SUMMARY_PREFIX),
   );
   assert.equal(summaries.length, 1);
   assert.match(String(summaries[0]!.content), /сводка 2/);

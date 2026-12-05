@@ -1,4 +1,4 @@
-# LiteLLM Proxy — единственная точка всех вызовов моделей «бурмалды».
+# LiteLLM Proxy — единая точка вызова моделей ассистента.
 # Приложение обращается только к алиасам burmalda-*; провайдеры меняются здесь, а не в коде.
 #
 # Основной провайдер — подписка ChatGPT (Codex) через провайдер `chatgpt/`:
@@ -43,7 +43,7 @@ model_list:
     litellm_params:
       model: openai/burmalda-mock
       api_key: mock-no-key
-      mock_response: "бурмалда: ответ модели-заглушки"
+      mock_response: "Тестовый ответ модели"
     model_info:
       mode: chat
 

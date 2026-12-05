@@ -128,6 +128,7 @@ export interface TaskResult {
  */
 export class AgentRuntime {
   private readonly locks = new Map<string, Promise<unknown>>();
+  private readonly backgroundTasks = new Set<Promise<void>>();
   private readonly mcpClients: McpClient[] = [];
   private readonly warned = new Set<string>();
 
@@ -179,7 +180,9 @@ export class AgentRuntime {
     }
   }
 
+  /** Дождаться сохранения фактов и расхода перед закрытием зависимостей */
   async close(): Promise<void> {
+    await Promise.allSettled(this.backgroundTasks);
     await Promise.all(
       this.mcpClients.map((c) => c.close().catch(() => undefined)),
     );
@@ -271,7 +274,6 @@ export class AgentRuntime {
       context.assertFits([system, user]);
       const messages: ChatMessage[] = [system, ...history, user];
       await deps.sessions.append(input.sessionId, input.channel, user);
-      const firstNew = messages.length - 1;
 
       emit({ type: "status", taskId, text: "думаю…" });
       const result = await runAgent({
@@ -396,10 +398,13 @@ export class AgentRuntime {
         "задача выполнена",
       );
 
-      const newMessages = messages
-        .slice(Math.max(firstNew, 1))
-        .filter((m) => m.role !== "system");
-      const background = this.learn(input, taskId, newMessages, knownFacts);
+      const background = this.learn(
+        input,
+        taskId,
+        [user, { role: "assistant", content: result.finalText }],
+        knownFacts,
+      ).finally(() => this.backgroundTasks.delete(background));
+      this.backgroundTasks.add(background);
 
       return {
         taskId,
@@ -536,7 +541,10 @@ export class InMemorySessionStore implements SessionStore {
     const history = [...session.messages];
     return session.summary
       ? [
-          { role: "system", content: `${SUMMARY_PREFIX}\n${session.summary}` },
+          {
+            role: "assistant",
+            content: `${SUMMARY_PREFIX}\n${session.summary}`,
+          },
           ...history,
         ]
       : history;

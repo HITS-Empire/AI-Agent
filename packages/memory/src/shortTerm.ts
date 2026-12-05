@@ -27,7 +27,7 @@ export class ShortTermMemory {
     );
   }
 
-  /** Активная история: последняя сводка (как system) + несвёрнутые сообщения по порядку. */
+  /** Активная история: последняя сводка ассистента и несвёрнутые сообщения по порядку */
   async load(sessionId: string): Promise<ChatMessage[]> {
     const [summary, rows] = await Promise.all([
       this.pool.query<{ content: string }>(
@@ -43,7 +43,10 @@ export class ShortTermMemory {
     const latest = summary.rows[0];
     return latest
       ? [
-          { role: "system", content: `${SUMMARY_PREFIX}\n${latest.content}` },
+          {
+            role: "assistant",
+            content: `${SUMMARY_PREFIX}\n${latest.content}`,
+          },
           ...history,
         ]
       : history;

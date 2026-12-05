@@ -63,7 +63,7 @@ describe(
       assert.equal(compacted, 2);
       const loaded = await memory.load(session);
       assert.equal(loaded.length, 3);
-      assert.equal(loaded[0]!.role, "system");
+      assert.equal(loaded[0]!.role, "assistant");
       assert.match(
         loaded[0]!.content as string,
         /владелец писал из двух каналов/,

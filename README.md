@@ -1,4 +1,4 @@
-# бурмалда
+# Персональный ассистент
 
 Персональный ИИ-ассистент: самописное ядро агента (цикл, нативный tool calling, MCP, compaction) и harness
 (LLM-шлюз LiteLLM, память на pgvector, Telegram + CLI с общей очередью, Docker-песочница, трассировка в Phoenix,

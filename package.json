@@ -2,7 +2,7 @@
   "name": "burmalda",
   "version": "0.1.0",
   "private": true,
-  "description": "«бурмалда» — персональный ИИ-ассистент: самописное ядро агента и harness",
+  "description": "Персональный ИИ-ассистент с самописным ядром агента и harness",
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "engines": {

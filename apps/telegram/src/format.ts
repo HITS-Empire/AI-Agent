@@ -3,7 +3,7 @@ import { PROJECT_NAME } from "@burmalda/shared";
 const REPLY_HEADER = `${PROJECT_NAME}\n`;
 const REPLY_BODY_LIMIT = 4096 - REPLY_HEADER.length;
 
-/** Название «бурмалда» в каждом исходящем сообщении */
+/** Название проекта в каждом исходящем сообщении */
 export function formatOwnerReply(text: string): string {
   return `${REPLY_HEADER}${text}`;
 }
@@ -23,8 +23,15 @@ export function splitOwnerReply(text: string): string[] {
   return parts;
 }
 
-export function isOwner(fromId: number | undefined, ownerId: string): boolean {
-  return ownerId.length > 0 && String(fromId ?? "") === ownerId;
+/** Допуск владельца только в личный чат */
+export function isOwner(
+  fromId: number | undefined,
+  chatType: string | undefined,
+  ownerId: string,
+): boolean {
+  return (
+    chatType === "private" && fromId !== undefined && String(fromId) === ownerId
+  );
 }
 
 export function approvalButtons(requestId: string): {

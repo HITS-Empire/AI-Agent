@@ -13,7 +13,7 @@ import { createRuntimeFromConfig } from "@burmalda/runtime";
 import { stopAllSandboxes } from "@burmalda/sandbox";
 
 /**
- * Worker «бурмалды»: единственный процесс, где крутится цикл агента.
+ * Worker выполняет задачи агента и доставляет напоминания.
  * Задача из AGENT_QUEUE → рантайм (память, system prompt, compaction, инструменты) → AgentEvent в events:<sessionId>.
  * Напоминания остаются в очередях доставки интерфейсов до подтверждения
  */

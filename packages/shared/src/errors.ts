@@ -3,5 +3,5 @@
  * Ищи по `notImplemented(` — это список оставшихся задач.
  */
 export function notImplemented(what: string): never {
-  throw new Error(`[бурмалда] не реализовано: ${what}`);
+  throw new Error(`Не реализовано: ${what}`);
 }
