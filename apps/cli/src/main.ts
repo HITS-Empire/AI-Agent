@@ -19,8 +19,6 @@ import {
   createReminderConsumer,
   enqueueAgentTask,
   ownerSession,
-  reduceTurn,
-  type TurnState,
 } from "@assistant/queue";
 
 /**
@@ -124,12 +122,10 @@ async function runQueue(
         console.error(`не удалось показать напоминание: ${String(error)}`),
     },
   );
-  let active: { taskId: string } | undefined;
-  let state: TurnState | undefined;
-  let settle: ((state: TurnState) => void) | undefined;
+  let active: { taskId: string; settle: () => void } | undefined;
 
   const onEvent = (event: AgentEvent) => {
-    if (!active || event.taskId !== active.taskId || !state || !settle) return;
+    if (event.taskId !== active?.taskId) return;
     if (event.type === "tool_call") {
       stdout.write(`  ↳ ${event.name} ${event.argsPreview}\n`);
     }
@@ -142,14 +138,26 @@ async function runQueue(
     if (event.type === "approval_required") {
       void answerApproval(bus, ask, event);
     }
-    state = reduceTurn(state, event);
-    if (state.status !== "running") settle(state);
   };
 
   try {
     await bus.subscribe(sessionId, onEvent);
     stdout.write(
       `  сессия ${sessionId} · очередь · нужен worker · /exit — выход\n\n`,
+    );
+    bus.subscribeReplies(
+      sessionId,
+      "cli",
+      async (event) => {
+        await notify(
+          event.type === "error" ? `  ошибка: ${event.text}` : event.text,
+        );
+        if (event.taskId === active?.taskId) active.settle();
+      },
+      {
+        onError: (error) =>
+          console.error(`не удалось получить ответ: ${String(error)}`),
+      },
     );
     for (;;) {
       const line = await ask(`${PROJECT_NAME}> `);
@@ -165,16 +173,17 @@ async function runQueue(
       }
       try {
         const taskId = randomUUID();
-        state = { taskId, text: "", status: "running" };
-        active = { taskId };
-        const result = await new Promise<TurnState>((resolve, reject) => {
+        await new Promise<void>((resolve, reject) => {
           const timer = setTimeout(
             () => reject(new Error("worker не ответил")),
             10 * 60 * 1000,
           );
-          settle = (next) => {
-            clearTimeout(timer);
-            resolve(next);
+          active = {
+            taskId,
+            settle() {
+              clearTimeout(timer);
+              resolve();
+            },
           };
           void enqueueAgentTask(queue, {
             sessionId,
@@ -186,18 +195,12 @@ async function runQueue(
             reject(error instanceof Error ? error : new Error(String(error)));
           });
         });
-        if (result.status === "error") {
-          stdout.write(`\n  ошибка: ${result.error ?? "неизвестно"}\n\n`);
-        } else {
-          stdout.write(`\n${result.text}\n\n`);
-        }
       } catch (error) {
         stdout.write(
           `\n  ошибка: ${error instanceof Error ? error.message : String(error)}\n\n`,
         );
       } finally {
         active = undefined;
-        settle = undefined;
       }
     }
   } finally {

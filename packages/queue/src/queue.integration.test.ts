@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import type { AgentEvent } from "@assistant/shared";
 import {
   EventBus,
@@ -45,6 +46,109 @@ test(
 
     await unsubscribe();
     await bus.close();
+  },
+);
+
+test(
+  "ответы переживают отключение интерфейса и повторяются после ошибки доставки",
+  { skip: !url && "нет TEST_REDIS_URL", timeout: 10_000 },
+  async () => {
+    const publisher = new EventBus(url!);
+    const sessionId = `test:${randomUUID()}`;
+    const first = new EventBus(url!);
+    const active = new EventBus(url!);
+    const restarted = new EventBus(url!);
+    const replies: string[] = [];
+    const cliReplies: string[] = [];
+    const errors: string[] = [];
+    let attempts = 0;
+    const onError = (error: unknown) => errors.push(String(error));
+    const waitFor = async (condition: () => boolean) => {
+      const deadline = Date.now() + 2_500;
+      while (!condition() && Date.now() < deadline) await delay(20);
+      assert.ok(condition(), "Ответ не доставлен");
+    };
+    try {
+      first.subscribeReplies(
+        sessionId,
+        "telegram",
+        async (event) => {
+          replies.push(event.text);
+        },
+        { onError },
+      );
+      await publisher.publishReply(sessionId, "telegram", {
+        type: "message",
+        taskId: "before",
+        text: "ответ до отключения",
+      });
+      await waitFor(() => replies.length === 1);
+      await first.close();
+      await publisher.publishReply(sessionId, "telegram", {
+        type: "message",
+        taskId: "first",
+        text: "ответ после отключения",
+      });
+      await publisher.publishReply(sessionId, "telegram", {
+        type: "error",
+        taskId: "second",
+        text: "ошибка задачи",
+      });
+      restarted.subscribeReplies(
+        sessionId,
+        "cli",
+        async (event) => {
+          cliReplies.push(event.text);
+        },
+        { onError },
+      );
+      active.subscribeReplies(
+        sessionId,
+        "telegram",
+        async (event) => {
+          attempts++;
+          if (attempts === 1) throw new Error("временный сбой интерфейса");
+          replies.push(event.text);
+        },
+        { onError, retryDelayMs: 20 },
+      );
+      await waitFor(() => replies.length === 3);
+      await active.close();
+      restarted.subscribeReplies(
+        sessionId,
+        "telegram",
+        async (event) => {
+          replies.push(event.text);
+        },
+        { onError },
+      );
+      await publisher.publishReply(sessionId, "cli", {
+        type: "message",
+        taskId: "cli",
+        text: "ответ CLI",
+      });
+      await publisher.publishReply(sessionId, "telegram", {
+        type: "message",
+        taskId: "after",
+        text: "новый ответ",
+      });
+      await waitFor(
+        () => replies.includes("новый ответ") && cliReplies.length > 0,
+      );
+      assert.deepEqual(replies, [
+        "ответ до отключения",
+        "ответ после отключения",
+        "ошибка задачи",
+        "новый ответ",
+      ]);
+      assert.deepEqual(cliReplies, ["ответ CLI"]);
+      assert.deepEqual(errors, ["Error: временный сбой интерфейса"]);
+    } finally {
+      await first.close();
+      await active.close();
+      await restarted.close();
+      await publisher.close();
+    }
   },
 );
 

@@ -17,7 +17,7 @@ import {
 
 /**
  * Telegram-бот отвечает только владельцу в личном чате.
- * Текст кладётся в общую очередь, ответы и кнопки подтверждения приходят из events:<sessionId>.
+ * Текст кладётся в общую очередь, ответы ждут доставки в Redis.
  * Сессия та же, что у CLI, поэтому разговор можно продолжить там.
  */
 async function main(): Promise<void> {
@@ -34,6 +34,9 @@ async function main(): Promise<void> {
   const { sessionId } = ownerSession();
   const ownerId = config.telegram.ownerId;
   const chatId = Number(ownerId);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) {
+    throw new Error("TELEGRAM_OWNER_ID должен быть ID пользователя Telegram");
+  }
   const queue = createAgentQueue(config.redisUrl);
   const bus = new EventBus(config.redisUrl);
   const bot = new Telegraf(config.telegram.token);
@@ -74,6 +77,18 @@ async function main(): Promise<void> {
       log.warn({ error: String(error) }, "не удалось отправить сообщение"),
     );
   });
+  bus.subscribeReplies(
+    sessionId,
+    "telegram",
+    (event) => deliver(bot, chatId, event),
+    {
+      onError: (error) =>
+        log.warn(
+          { code: error instanceof TelegramError ? error.code : undefined },
+          "не удалось доставить ответ",
+        ),
+    },
+  );
   const reminders = createReminderConsumer(
     config.redisUrl,
     sessionId,
@@ -132,7 +147,6 @@ async function deliver(
   chatId: number,
   event: AgentEvent,
 ): Promise<void> {
-  if (!Number.isFinite(chatId)) return;
   if (event.type === "tool_call") {
     await sendOwnerReply(
       bot,
@@ -155,7 +169,11 @@ async function deliver(
     return;
   }
   if (event.type === "message" || event.type === "error") {
-    await sendOwnerReply(bot, chatId, event.text);
+    await sendOwnerReply(
+      bot,
+      chatId,
+      event.text.trim() ? event.text : "Ответ пуст.",
+    );
   }
 }
 

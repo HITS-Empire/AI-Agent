@@ -19,7 +19,7 @@ test("docker run: изоляция, лимиты, без docker.sock и без �
     gid: 1000,
     dependencyVolumes: ["node_modules", "apps/cli/node_modules"],
     masks: [
-      { hostPath: "/dev/null", containerPath: "/workspace/.env" },
+      { hostPath: "/tmp/empty-file", containerPath: "/workspace/.env" },
       { hostPath: "/tmp/empty-mask", containerPath: "/workspace/.secrets" },
     ],
   });
@@ -33,7 +33,7 @@ test("docker run: изоляция, лимиты, без docker.sock и без �
   assert.match(text, /no-new-privileges:true/);
   assert.match(text, /--user\n1000:1000/);
   assert.match(text, /\/work\/repo:\/workspace:rw/);
-  assert.match(text, /\/dev\/null:\/workspace\/\.env:ro/);
+  assert.match(text, /\/tmp\/empty-file:\/workspace\/\.env:ro/);
   assert.match(text, /\/tmp\/empty-mask:\/workspace\/\.secrets:ro/);
   assert.match(
     text,
@@ -81,21 +81,45 @@ test("имя контейнера стабильно и без двоеточи�
   assert.equal(name.includes(":"), false);
 });
 
-test("маски секретов не указывают на сами файлы", async () => {
+test("маски скрывают вложенные секреты, сохраняя пример окружения и отдельные тома", async () => {
   const root = await mkdtemp(join(tmpdir(), "assistant-mask-"));
+  const maskDirectory = await mkdtemp(join(tmpdir(), "assistant-empty-"));
   try {
-    await writeFile(join(root, ".env"), "TOKEN=secret");
+    await writeFile(join(root, ".env"), "fixture");
     await writeFile(join(root, ".env.example"), "TOKEN=");
-    await mkdir(join(root, ".secrets"), { recursive: true });
-    await writeFile(join(root, ".secrets", "key"), "k");
-    const masks = await secretMasks(root);
-    const targets = masks.map((mask) => mask.containerPath).sort();
-    assert.deepEqual(targets, ["/workspace/.env", "/workspace/.secrets"]);
-    for (const mask of masks) {
-      assert.equal(mask.hostPath.endsWith(".env"), false);
-      assert.equal(mask.hostPath.includes(".secrets"), false);
-    }
+    await mkdir(join(root, "packages", "demo", ".secrets"), {
+      recursive: true,
+    });
+    await mkdir(join(root, "packages", "demo", "node_modules"));
+    await writeFile(join(root, "packages", "demo", ".env.local"), "fixture");
+    await writeFile(join(root, "packages", "demo", ".env.example"), "TOKEN=");
+    await writeFile(
+      join(root, "packages", "demo", "certificate.pem"),
+      "fixture",
+    );
+    await writeFile(
+      join(root, "packages", "demo", "node_modules", ".env"),
+      "fixture",
+    );
+    const masks = await secretMasks(root, maskDirectory, [
+      "packages/demo/node_modules",
+    ]);
+    assert.deepEqual(
+      Object.fromEntries(
+        masks.map((mask) => [mask.containerPath, mask.hostPath]),
+      ),
+      {
+        "/workspace/.env": join(maskDirectory, "file"),
+        "/workspace/packages/demo/.env.local": join(maskDirectory, "file"),
+        "/workspace/packages/demo/.secrets": join(maskDirectory, "directory"),
+        "/workspace/packages/demo/certificate.pem": join(maskDirectory, "file"),
+      },
+    );
   } finally {
-    await rm(root, { recursive: true, force: true });
+    await Promise.all(
+      [root, maskDirectory].map((path) =>
+        rm(path, { recursive: true, force: true }),
+      ),
+    );
   }
 });

@@ -65,17 +65,27 @@ export function createSandboxRunner(
   const name = sandboxContainerName(`${options.sessionId}:${randomUUID()}`);
   const uid = process.getuid?.() || 1000;
   const gid = process.getgid?.() || 1000;
-  const envDirs: string[] = [];
+  const tempDirs: string[] = [];
   let ready: Promise<void> | undefined;
 
   const ensure = (): Promise<void> => {
     if (!ready) {
-      ready = prepare(options, dockerBin, name, uid, gid).catch(
-        (error: unknown) => {
-          ready = undefined;
+      ready = (async () => {
+        const masks = await mkdtemp(join(tmpdir(), "assistant-masks-"));
+        try {
+          await prepare(options, dockerBin, name, uid, gid, masks);
+          tempDirs.push(masks);
+        } catch (error) {
+          await runDocker(dockerBin, ["rm", "-fv", name], 20_000).catch(
+            () => undefined,
+          );
+          await rm(masks, { recursive: true, force: true });
           throw error;
-        },
-      );
+        }
+      })().catch((error: unknown) => {
+        ready = undefined;
+        throw error;
+      });
     }
     return ready;
   };
@@ -143,7 +153,7 @@ export function createSandboxRunner(
       if (variables.length) {
         // Docker читает значения из файла и получает в аргументах только его путь
         const directory = await mkdtemp(join(tmpdir(), "assistant-mcp-env-"));
-        envDirs.push(directory);
+        tempDirs.push(directory);
         const path = join(directory, "server.env");
         await writeFile(
           path,
@@ -184,7 +194,7 @@ export function createSandboxRunner(
         }
       } finally {
         await Promise.all(
-          envDirs
+          tempDirs
             .splice(0)
             .map((dir) => rm(dir, { recursive: true, force: true })),
         );
@@ -199,10 +209,18 @@ async function prepare(
   name: string,
   uid: number,
   gid: number,
+  maskDirectory: string,
 ): Promise<void> {
   const workspaceDir = resolve(options.workspaceDir);
   await mkdir(workspaceDir, { recursive: true });
-  const masks = await secretMasks(workspaceDir);
+  const dependencyVolumes = options.mountProjectDependencies
+    ? await projectDependencyVolumes(workspaceDir)
+    : undefined;
+  const masks = await secretMasks(
+    workspaceDir,
+    maskDirectory,
+    dependencyVolumes,
+  );
   const createArgs = sandboxCreateArgs({
     image: options.image,
     name,
@@ -213,9 +231,7 @@ async function prepare(
     cpus: options.cpus,
     pidsLimit: options.pidsLimit,
     masks,
-    dependencyVolumes: options.mountProjectDependencies
-      ? await projectDependencyVolumes(workspaceDir)
-      : undefined,
+    dependencyVolumes,
   });
   await ensureContainer(dockerBin, name, createArgs);
   liveContainers.add(name);

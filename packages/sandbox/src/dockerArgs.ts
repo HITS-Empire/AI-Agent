@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, stat } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  realpath,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, relative, sep } from "node:path";
 import { isEnoent } from "./fsErrors";
 
 export interface SandboxMount {
@@ -68,7 +75,15 @@ export function sandboxCreateArgs(options: SandboxCreateOptions): string[] {
     args.push("-v", `${mask.hostPath}:${mask.containerPath}:ro`);
   }
   for (const directory of options.dependencyVolumes ?? []) {
-    args.push("-v", `/workspace/${directory}`);
+    const path = `/workspace/${directory}`;
+    if (
+      options.masks?.some(
+        ({ containerPath }) =>
+          path === containerPath || path.startsWith(`${containerPath}/`),
+      )
+    )
+      continue;
+    args.push("-v", path);
   }
   args.push(options.image, "sleep", "infinity");
   return args;
@@ -110,45 +125,90 @@ export function sandboxContainerName(sessionId: string): string {
 }
 
 /**
- * Если в workspace уже лежат секреты, закрыть их в контейнере пустым монтированием.
- * Сам файл секрета в аргументы docker не попадает: вместо него /dev/null или пустой каталог.
+ * Закрывает секреты на любой глубине workspace пустыми монтированиями.
+ * Сканируются только имена и типы файлов, без чтения содержимого
  */
 export async function secretMasks(
   workspaceDir: string,
+  maskDirectory?: string,
+  dependencyVolumes: readonly string[] = [],
 ): Promise<SandboxMount[]> {
-  const root = resolve(workspaceDir);
-  const masks: SandboxMount[] = [];
-  let names: string[];
-  try {
-    names = await readdir(root);
-  } catch (error) {
-    if (isEnoent(error)) return masks;
-    throw error;
-  }
-  for (const name of names) {
-    if (name === ".secrets") {
-      const empty = join(
-        tmpdir(),
-        `assistant-mask-${sandboxContainerName(root).slice(-12)}`,
-      );
-      await mkdir(empty, { recursive: true });
-      masks.push({
-        hostPath: empty,
-        containerPath: "/workspace/.secrets",
-      });
-      continue;
+  const root = await realpath(workspaceDir).catch(ignoreMissing);
+  if (!root) return [];
+  const hidden = new Set(dependencyVolumes);
+  const targets = new Map<string, boolean>();
+  const visit = async (directory: string, prefix: string): Promise<void> => {
+    try {
+      for (const entry of await readdir(directory, { withFileTypes: true })) {
+        const path = prefix + entry.name;
+        if (hidden.has(path)) continue;
+        const absolute = join(directory, entry.name);
+        if (isSecretName(entry.name)) {
+          if (entry.isSymbolicLink()) {
+            const target = await realpath(absolute).catch(ignoreMissing);
+            if (!target) continue;
+            const inside = relative(root, target);
+            if (!inside || isAbsolute(inside) || inside.split(sep)[0] === "..")
+              continue;
+            const parts = inside.split(sep);
+            if (parts.slice(0, -1).some(isSecretName)) continue;
+            const posix = parts.join("/");
+            if (
+              dependencyVolumes.some(
+                (volume) => posix === volume || posix.startsWith(`${volume}/`),
+              )
+            )
+              continue;
+            const info = await stat(target).catch(ignoreMissing);
+            if (info) targets.set(posix, info.isDirectory());
+          } else {
+            targets.set(path, entry.isDirectory());
+          }
+        } else if (entry.isDirectory()) {
+          await visit(absolute, `${path}/`);
+        }
+      }
+    } catch (error) {
+      ignoreMissing(error);
     }
-    if (
-      name === ".env" ||
-      (name.startsWith(".env.") && name !== ".env.example")
-    ) {
-      const info = await stat(join(root, name)).catch(() => undefined);
-      if (!info?.isFile()) continue;
-      masks.push({
-        hostPath: "/dev/null",
-        containerPath: `/workspace/${name}`,
-      });
-    }
-  }
-  return masks;
+  };
+  await visit(root, "");
+  if (targets.size === 0) return [];
+  const source =
+    maskDirectory ?? (await mkdtemp(join(tmpdir(), "assistant-masks-")));
+  const emptyDirectory = join(source, "directory");
+  const emptyFile = join(source, "file");
+  await mkdir(emptyDirectory);
+  await writeFile(emptyFile, "", { flag: "wx" });
+  return [...targets]
+    .filter(([path]) => {
+      for (
+        let slash = path.lastIndexOf("/");
+        slash !== -1;
+        slash = path.lastIndexOf("/", slash - 1)
+      ) {
+        if (targets.get(path.slice(0, slash))) return false;
+      }
+      return true;
+    })
+    .map(([path, directory]) => ({
+      hostPath: directory ? emptyDirectory : emptyFile,
+      containerPath: `/workspace/${path}`,
+    }));
+}
+
+/** Имена файлов учётных данных, которые закрываются вместе с каталогами .secrets */
+function isSecretName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    lower === ".secrets" ||
+    (name !== ".env.example" && lower.startsWith(".env")) ||
+    /^(id_rsa|id_dsa|id_ecdsa|id_ed25519|credentials\.json|auth\.json)$|\.(pem|p12)$/.test(
+      lower,
+    )
+  );
+}
+
+function ignoreMissing(error: unknown): undefined {
+  if (!isEnoent(error)) throw error;
 }

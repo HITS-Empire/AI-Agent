@@ -62,13 +62,23 @@ async function main(): Promise<void> {
       { taskId: task.taskId, sessionId: task.sessionId, channel: task.channel },
       "задача",
     );
+    const channel = task.channel;
     let published = Promise.resolve();
     const publish = (event: Parameters<EventBus["publish"]>[1]) => {
-      published = published.then(() =>
-        bus.publish(task.sessionId, event).catch((error: unknown) => {
+      published = published.then(async () => {
+        if (
+          (channel === "cli" || channel === "telegram") &&
+          (event.type === "message" || event.type === "error")
+        ) {
+          await bus.publishReply(task.sessionId, channel, event);
+          return;
+        }
+        await bus.publish(task.sessionId, event).catch((error: unknown) => {
           log.warn({ error: String(error) }, "не удалось опубликовать событие");
-        }),
-      );
+        });
+      });
+      // Ошибку записи ответа поднимет finally, даже если рантайм ещё работает
+      void published.catch(() => undefined);
       return published;
     };
     try {

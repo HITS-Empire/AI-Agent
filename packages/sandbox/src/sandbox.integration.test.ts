@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { createSandboxRunner } from "./sandbox";
 
 function dockerOk(args: string[]): Promise<boolean> {
@@ -39,6 +40,9 @@ test(
     await writeFile(join(root, "keep.txt"), "keep");
     const subdirectory = join(root, "packages");
     await mkdir(subdirectory);
+    await mkdir(join(subdirectory, ".secrets"));
+    await writeFile(join(subdirectory, ".env.local"), "fixture");
+    await writeFile(join(subdirectory, "certificate.pem"), "fixture");
     const projectImage = image === "assistant-sandbox:local";
     if (projectImage) {
       await mkdir(join(root, "apps"));
@@ -65,6 +69,29 @@ test(
       assert.match(hello.stdout, /привет/);
       assert.match(hello.stdout, /^Linux\n/);
       assert.match(hello.stdout, /\/workspace/);
+      const { args } = await runner.stdio({ command: "pwd" });
+      const { stdout } = await promisify(execFile)("docker", [
+        "inspect",
+        "-f",
+        "{{json .Mounts}}",
+        args.at(-2)!,
+      ]);
+      const mounts = JSON.parse(stdout) as {
+        Destination: string;
+        RW: boolean;
+      }[];
+      assert.deepEqual(
+        mounts
+          .filter((mount) => !mount.RW)
+          .map((mount) => mount.Destination)
+          .sort(),
+        [
+          "/workspace/.env",
+          "/workspace/packages/.env.local",
+          "/workspace/packages/.secrets",
+          "/workspace/packages/certificate.pem",
+        ],
+      );
       if (projectImage) {
         const toolchain = await runner.run(
           "node --version && pnpm --version && pnpm exec tsx probe.ts",
