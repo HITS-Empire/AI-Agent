@@ -153,7 +153,11 @@ const editFileTool: Tool = {
       );
     }
     if (oldText === newText) return `без изменений ${path}`;
-    await writeFile(located.absolute, raw.replace(oldText, newText), "utf8");
+    await writeFile(
+      located.absolute,
+      raw.replace(oldText, () => newText),
+      "utf8",
+    );
     return `обновлено ${path}`;
   },
 };

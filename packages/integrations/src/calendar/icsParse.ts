@@ -20,27 +20,18 @@ interface CalendarRange {
 
 /** Собирает события и раскрывает их повторы в заданном интервале */
 export function parseIcs(text: string, range?: CalendarRange): ParsedEvent[] {
-  const parsed = ICAL.parse(text.trim());
-  const roots = typeof parsed[0] === "string" ? [parsed] : parsed;
   const groups = new Map<string, ICAL.Event[]>();
   const zones = new Map<string, ICAL.Timezone>();
-  for (const root of roots) {
-    const calendar = new ICAL.Component(root);
-    const components =
-      calendar.name === "vevent"
-        ? [calendar]
-        : calendar.getAllSubcomponents("vevent");
-    for (const component of components) {
-      resolveDateZones(component, zones);
-      const event = new ICAL.Event(component, { exceptions: [] });
-      if (!event.startDate && !event.recurrenceId) continue;
-      const uid =
-        event.uid ||
-        `${toDate(event.startDate ?? event.recurrenceId).toISOString()}-${groups.size}`;
-      const group = groups.get(uid);
-      if (group) group.push(event);
-      else groups.set(uid, [event]);
-    }
+  for (const component of eventComponents(text)) {
+    resolveDateZones(component, zones);
+    const event = new ICAL.Event(component, { exceptions: [] });
+    if (!event.startDate && !event.recurrenceId) continue;
+    const uid =
+      event.uid ||
+      `${toDate(event.startDate ?? event.recurrenceId).toISOString()}-${groups.size}`;
+    const group = groups.get(uid);
+    if (group) group.push(event);
+    else groups.set(uid, [event]);
   }
   let remaining = MAX_RECURRENCES;
   const countRecurrence = () => {
@@ -50,6 +41,25 @@ export function parseIcs(text: string, range?: CalendarRange): ParsedEvent[] {
   return [...groups]
     .flatMap(([uid, group]) => expandEvents(uid, group, range, countRecurrence))
     .sort((a, b) => a.start.getTime() - b.start.getTime());
+}
+
+/** Сверяет UID напрямую в VEVENT, включая отменённые события */
+export function hasIcsEventUid(text: string, uid: string): boolean {
+  return eventComponents(text).some(
+    (component) => component.getFirstPropertyValue("uid") === uid,
+  );
+}
+
+/** Читает компоненты событий из отдельных VEVENT и календарей */
+function eventComponents(text: string): ICAL.Component[] {
+  const parsed = ICAL.parse(text.trim());
+  const roots: unknown[][] = typeof parsed[0] === "string" ? [parsed] : parsed;
+  return roots.flatMap((root) => {
+    const calendar = new ICAL.Component(root);
+    return calendar.name === "vevent"
+      ? [calendar]
+      : calendar.getAllSubcomponents("vevent");
+  });
 }
 
 /** Сохраняет отдельный ID вхождения, чтобы его нельзя было принять за ID всей серии */

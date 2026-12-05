@@ -244,6 +244,42 @@ test("CalDAV: если PROPFIND без тела, событие читается
   assert.equal(events[0]?.title, "Встреча");
 });
 
+test("CalDAV: событие удаляется только с ETag из поиска по UID", async () => {
+  const collection = "https://cal.example/owner/personal/";
+  const href = "/owner/personal/imported.ics";
+  const uid = "imported-uid";
+  const etag = '"first-version"';
+  const ics = formatEventIcs({
+    uid,
+    title: "Встреча",
+    start: "2026-11-27T08:00:00.000Z",
+    end: "2026-11-27T09:00:00.000Z",
+  });
+  const calendar = createCalDavCalendar({
+    url: collection,
+    username: "owner",
+    password: "fixture",
+    fetchImpl: async (input, init) => {
+      if (init?.method === "REPORT") {
+        assert.equal(input, collection);
+        return new Response(
+          `<multistatus><response><href>${href}</href><propstat><prop><getetag>${etag}</getetag><calendar-data>${ics}</calendar-data></prop><status>HTTP/1.1 200 OK</status></propstat></response></multistatus>`,
+          { status: 207 },
+        );
+      }
+      assert.equal(init?.method, "DELETE");
+      assert.equal(input, new URL(href, collection).href);
+      assert.equal(new Headers(init?.headers).get("if-match"), etag);
+      return new Response(null, { status: 412 });
+    },
+  });
+
+  await assert.rejects(
+    calendar.deleteEvent(uid),
+    /Событие изменилось перед удалением/,
+  );
+});
+
 test("IcsSource не открывает частный адрес", async () => {
   const source = new IcsSource(
     "http://127.0.0.1/feed.ics",

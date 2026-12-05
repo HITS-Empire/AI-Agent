@@ -1,5 +1,10 @@
 import type { CalendarEvent, PersonalCalendar } from "./types";
-import { formatEventIcs, icsEventId, parseIcs } from "./icsParse";
+import {
+  formatEventIcs,
+  hasIcsEventUid,
+  icsEventId,
+  parseIcs,
+} from "./icsParse";
 
 export interface CalDavOptions {
   /** Коллекция календаря, например http://127.0.0.1:5232/owner/personal/ */
@@ -125,11 +130,30 @@ export function createCalDavCalendar(options: CalDavOptions): PersonalCalendar {
       if (id.startsWith("recurrence:")) {
         throw new Error("Измените отдельный повтор в приложении календаря");
       }
-      const response = await request(
-        `${collection}${encodeURIComponent(id)}.ics`,
-        { method: "DELETE" },
+      const report = await request(collection, {
+        method: "REPORT",
+        headers: { depth: "1", "content-type": "application/xml" },
+        body: eventQuery(id),
+      });
+      if (report.status === 404) throw new Error("Событие не найдено");
+      if (!report.ok)
+        throw new Error(await caldavError(report, options.password));
+      const { url, etag } = findEventResource(
+        await report.text(),
+        collection,
+        id,
       );
+      const response = await request(url, {
+        method: "DELETE",
+        headers: { "if-match": etag },
+        redirect: "error",
+      });
       if (response.status === 404) throw new Error("Событие не найдено");
+      if (response.status === 412) {
+        throw new Error(
+          "Событие изменилось перед удалением. Обновите календарь и повторите запрос",
+        );
+      }
       if (!response.ok && response.status !== 204) {
         throw new Error(await caldavError(response, options.password));
       }
@@ -141,6 +165,66 @@ const PROPFIND = `<?xml version="1.0" encoding="utf-8" ?>
 <D:propfind xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
   <D:prop><C:calendar-data/></D:prop>
 </D:propfind>`;
+
+/** Запрашивает адрес и ETag ресурса по UID из календаря (RFC 4791 § 7.8) */
+function eventQuery(uid: string): string {
+  const text = uid
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+  return `<?xml version="1.0" encoding="utf-8" ?>
+<C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
+  <D:prop><D:getetag/><C:calendar-data/></D:prop>
+  <C:filter><C:comp-filter name="VCALENDAR"><C:comp-filter name="VEVENT">
+    <C:prop-filter name="UID"><C:text-match collation="i;octet">${text}</C:text-match></C:prop-filter>
+  </C:comp-filter></C:comp-filter></C:filter>
+</C:calendar-query>`;
+}
+
+/** Проверяет точный UID после поиска подстроки и допускает только ресурсы этой коллекции */
+function findEventResource(
+  xml: string,
+  collection: string,
+  uid: string,
+): { url: string; etag: string } {
+  const base = new URL(collection);
+  const responses =
+    /<(?:[\w.-]+:)?response\b[^>]*>([\s\S]*?)<\/(?:[\w.-]+:)?response>/gi;
+  let resource: { url: string; etag: string } | undefined;
+  for (const [, body = ""] of xml.matchAll(responses)) {
+    if (!extractCalendarData(body).some((ics) => hasIcsEventUid(ics, uid)))
+      continue;
+    const href = /<(?:[\w.-]+:)?href\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?href>/i.exec(
+      body,
+    )?.[1];
+    if (!href) continue;
+    const url = new URL(unescapeXml(href).trim(), base);
+    const name = url.pathname.slice(base.pathname.length);
+    if (
+      url.origin !== base.origin ||
+      !url.pathname.startsWith(base.pathname) ||
+      !name ||
+      name.includes("/") ||
+      url.search ||
+      url.hash
+    )
+      continue;
+    if (resource && resource.url !== url.href) {
+      throw new Error("Найдено несколько событий с этим UID");
+    }
+    const tag =
+      /<(?:[\w.-]+:)?getetag\b[^>]*>([^<]+)<\/(?:[\w.-]+:)?getetag>/i.exec(
+        body,
+      )?.[1];
+    const etag = unescapeXml(tag ?? "").trim();
+    if (!/^"[^"\r\n]*"$/.test(etag)) {
+      throw new Error("CalDAV не вернул ETag для удаления события");
+    }
+    resource = { url: url.href, etag };
+  }
+  if (!resource) throw new Error("Событие не найдено");
+  return resource;
+}
 
 /** Ссылки на объекты календаря из PROPFIND. Коллекция сама в список не входит. */
 export function extractHrefs(xml: string): string[] {

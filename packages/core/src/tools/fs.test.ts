@@ -70,6 +70,25 @@ test("read/write/edit: диапазон строк и уникальная за�
   }
 });
 
+test("edit_file вставляет подстановки со знаком доллара дословно", async () => {
+  const root = await tempDir("assistant-fs-");
+  try {
+    const path = "template.txt";
+    const replacement = "$& $$ $` $'";
+    await writeFile(join(root, path), "до фрагмент после\n");
+    await tool("edit_file").execute(
+      { path, old: "фрагмент", new: replacement },
+      ctx(root),
+    );
+    assert.equal(
+      await readFile(join(root, path), "utf8"),
+      `до ${replacement} после\n`,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("выход за workspace: .. и симлинк требуют подтверждения, секреты закрыты", async () => {
   const root = await tempDir("assistant-fs-");
   const outside = await tempDir("assistant-out-");
