@@ -3,7 +3,12 @@ import { once } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
-import { createReminderConsumer, createReminderPublisher } from "./index";
+import { Queue } from "bullmq";
+import {
+  createReminderConsumer,
+  createReminderPublisher,
+  redisConnection,
+} from "./index";
 import { createBullReminderStore, createReminderWorker } from "./reminders";
 
 const url = process.env.TEST_REDIS_URL;
@@ -12,7 +17,7 @@ test(
   "напоминание ждёт оба интерфейса в Redis и переживает повтор планировщика",
   { skip: !url && "нет TEST_REDIS_URL" },
   async () => {
-    const name = `burmalda-reminders-${randomUUID()}`;
+    const name = `assistant-reminders-${randomUUID()}`;
     const sessionId = `test:${randomUUID()}`;
     const service = createBullReminderStore(url!, name);
     const publisher = createReminderPublisher(url!);
@@ -81,6 +86,46 @@ test(
       await Promise.all(consumers.map((consumer) => consumer.close()));
       await service.close();
       await publisher.close();
+    }
+  },
+);
+
+test(
+  "список повторных напоминаний показывает следующую дату планировщика",
+  { skip: !url && "нет TEST_REDIS_URL" },
+  async () => {
+    const name = `assistant-reminders-${randomUUID()}`;
+    const sessionId = `test:${randomUUID()}`;
+    const service = createBullReminderStore(url!, name);
+    const queue = new Queue(name, { connection: redisConnection(url!) });
+    try {
+      const { id } = await service.store.create({
+        text: "Сверить следующую дату",
+        at: new Date().toISOString(),
+        cron: "* * * * *",
+        sessionId,
+      });
+      try {
+        await queue.upsertJobScheduler(
+          id,
+          {
+            pattern: "* * * * *",
+            tz: "Asia/Tomsk",
+            startDate: Date.now() + 120_000,
+          },
+          { name: "fire", data: { sessionId, id } },
+        );
+        const scheduler = await queue.getJobScheduler(id);
+        assert.ok(scheduler?.next);
+        const [record] = await service.store.list(sessionId);
+        assert.equal(record?.nextAt, new Date(scheduler.next).toISOString());
+      } finally {
+        await service.store.cancel(sessionId, id);
+      }
+      assert.deepEqual(await service.store.list(sessionId), []);
+    } finally {
+      await queue.close();
+      await service.close();
     }
   },
 );

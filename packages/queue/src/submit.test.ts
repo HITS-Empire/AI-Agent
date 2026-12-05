@@ -3,22 +3,22 @@ import assert from "node:assert/strict";
 import { ownerSession, reduceTurn, type TurnState } from "./submit";
 
 test("ownerSession: одна сессия на владельца", () => {
-  const previousOwner = process.env.BURMALDA_OWNER_ID;
-  const previousSession = process.env.BURMALDA_SESSION_ID;
-  delete process.env.BURMALDA_OWNER_ID;
-  delete process.env.BURMALDA_SESSION_ID;
+  const previousOwner = process.env.ASSISTANT_OWNER_ID;
+  const previousSession = process.env.ASSISTANT_SESSION_ID;
+  delete process.env.ASSISTANT_OWNER_ID;
+  delete process.env.ASSISTANT_SESSION_ID;
   try {
     assert.deepEqual(ownerSession(), {
       ownerId: "owner",
       sessionId: "owner:main",
     });
-    process.env.BURMALDA_OWNER_ID = "alex";
+    process.env.ASSISTANT_OWNER_ID = "alex";
     assert.equal(ownerSession().sessionId, "alex:main");
   } finally {
-    if (previousOwner === undefined) delete process.env.BURMALDA_OWNER_ID;
-    else process.env.BURMALDA_OWNER_ID = previousOwner;
-    if (previousSession === undefined) delete process.env.BURMALDA_SESSION_ID;
-    else process.env.BURMALDA_SESSION_ID = previousSession;
+    if (previousOwner === undefined) delete process.env.ASSISTANT_OWNER_ID;
+    else process.env.ASSISTANT_OWNER_ID = previousOwner;
+    if (previousSession === undefined) delete process.env.ASSISTANT_SESSION_ID;
+    else process.env.ASSISTANT_SESSION_ID = previousSession;
   }
 });
 

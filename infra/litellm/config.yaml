@@ -1,5 +1,5 @@
 # LiteLLM Proxy — единая точка вызова моделей ассистента.
-# Приложение обращается только к алиасам burmalda-*; провайдеры меняются здесь, а не в коде.
+# Приложение обращается только к алиасам assistant-*; провайдеры меняются здесь, а не в коде.
 #
 # Основной провайдер — подписка ChatGPT (Codex) через провайдер `chatgpt/`:
 #   https://docs.litellm.ai/docs/providers/chatgpt
@@ -8,7 +8,7 @@
 
 model_list:
   # Основная модель агента
-  - model_name: burmalda-main
+  - model_name: assistant-main
     litellm_params:
       model: chatgpt/gpt-6.2-sol
     model_info:
@@ -19,7 +19,7 @@ model_list:
       output_cost_per_token: 0.000008
 
   # Дешёвая модель: compaction, извлечение фактов в память, маршрутизация
-  - model_name: burmalda-fast
+  - model_name: assistant-fast
     litellm_params:
       model: chatgpt/gpt-6.1-terra
     model_info:
@@ -28,7 +28,7 @@ model_list:
       output_cost_per_token: 0.000002
 
   # Эмбеддинги для долговременной памяти — локально через Ollama (подписка ChatGPT эмбеддинги не даёт)
-  - model_name: burmalda-embed
+  - model_name: assistant-embed
     litellm_params:
       model: ollama/bge-m3
       api_base: http://ollama:11434
@@ -39,20 +39,20 @@ model_list:
   # Модель-заглушка без токенов: для разработки и e2e-тестов без подписки (участник B, CI).
   # Шлюз отвечает фиксированным текстом и не ходит к провайдеру; учёт, ключи и логи работают как обычно.
   # Сценарии с tool calling тестируются в коде через FakeLlmClient (packages/core/src/llm/fakeClient.ts).
-  - model_name: burmalda-mock
+  - model_name: assistant-mock
     litellm_params:
-      model: openai/burmalda-mock
+      model: openai/assistant-mock
       api_key: mock-no-key
       mock_response: "Тестовый ответ модели"
     model_info:
       mode: chat
 
   # --- Резерв (платный, по умолчанию выключен). Раскомментировать и задать ключ в .env ---
-  # - model_name: burmalda-main-fallback
+  # - model_name: assistant-main-fallback
   #   litellm_params:
   #     model: openrouter/openai/gpt-6.1-sol
   #     api_key: os.environ/OPENROUTER_API_KEY
-  # - model_name: burmalda-main-fallback
+  # - model_name: assistant-main-fallback
   #   litellm_params:
   #     model: openai/gpt-6.1-sol
   #     api_key: os.environ/OPENAI_API_KEY
@@ -62,9 +62,9 @@ router_settings:
   num_retries: 2
   timeout: 300
   # Основная модель недоступна (лимит подписки, 5xx) → дешёвая модель той же подписки.
-  # Платный резерв: раскомментировать burmalda-main-fallback выше и добавить его в начало списка.
+  # Платный резерв: раскомментировать assistant-main-fallback выше и добавить его в начало списка.
   fallbacks:
-    - burmalda-main: ["burmalda-fast"]
+    - assistant-main: ["assistant-fast"]
 
 litellm_settings:
   # Трассировка каждого вызова модели в Phoenix (OpenInference)

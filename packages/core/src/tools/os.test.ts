@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   assertHttpUrl,
   formatCommandResult,
+  listProcessesTool,
   osInfoTool,
   shellTool,
   type CommandRunner,
@@ -58,6 +59,19 @@ test("shell на хосте без флага dangerous всё равно спр
 test("host-режим помечает shell как dangerous", () => {
   const tool = shellTool({ getRunner: () => runner("host"), host: true });
   assert.equal(tool.dangerous, true);
+});
+
+test("список процессов на хосте требует подтверждения", async () => {
+  const fake = runner("host");
+  assert.equal(
+    listProcessesTool({ getRunner: () => fake, host: true }).dangerous,
+    true,
+  );
+  const tool = listProcessesTool({ getRunner: () => fake });
+  await assert.rejects(tool.execute({}, ctx(false)), /не подтвердил/);
+  assert.deepEqual(fake.commands, []);
+  await tool.execute({}, ctx(true));
+  assert.equal(fake.commands.length, 1);
 });
 
 test("os_info — JSON без домашних путей", async () => {

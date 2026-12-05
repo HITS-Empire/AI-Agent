@@ -64,7 +64,7 @@ export function formatEventIcs(event: {
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//burmalda//calendar//RU",
+    "PRODID:-//assistant//calendar//RU",
     "BEGIN:VTIMEZONE",
     "TZID:Asia/Tomsk",
     "BEGIN:STANDARD",

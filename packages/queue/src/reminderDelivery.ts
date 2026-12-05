@@ -75,5 +75,5 @@ export function createReminderConsumer(
 /** Доступ к одному каналу сессии не подтверждает доставку в другом */
 function queueName(sessionId: string, channel: ReminderChannel): string {
   const session = createHash("sha256").update(sessionId).digest("hex");
-  return `burmalda-reminder-delivery-${channel}-${session}`;
+  return `assistant-reminder-delivery-${channel}-${session}`;
 }

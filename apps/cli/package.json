@@ -1,5 +1,5 @@
 {
-  "name": "@burmalda/cli",
+  "name": "@assistant/cli",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,9 +8,9 @@
     "start": "tsx --env-file-if-exists=../../.env src/main.ts"
   },
   "dependencies": {
-    "@burmalda/core": "workspace:*",
-    "@burmalda/queue": "workspace:*",
-    "@burmalda/runtime": "workspace:*",
-    "@burmalda/shared": "workspace:*"
+    "@assistant/core": "workspace:*",
+    "@assistant/queue": "workspace:*",
+    "@assistant/runtime": "workspace:*",
+    "@assistant/shared": "workspace:*"
   }
 }

@@ -14,8 +14,8 @@ import {
   ToolRegistry,
   type ChatMessage,
   type ModelUsage,
-} from "@burmalda/core";
-import { PROJECT_NAME, type AgentEvent } from "@burmalda/shared";
+} from "@assistant/core";
+import type { AgentEvent } from "@assistant/shared";
 import {
   AgentRuntime,
   InMemorySessionStore,
@@ -61,7 +61,7 @@ function setup(llm: FakeLlmClient, extra: Partial<RuntimeDeps> = {}) {
   });
   const runtime = new AgentRuntime({
     llm,
-    models: { main: "burmalda-mock", fast: "burmalda-mock" },
+    models: { main: "assistant-mock", fast: "assistant-mock" },
     tools,
     sessions,
     facts,
@@ -119,7 +119,7 @@ test("задача: инструмент, ответ, события, сохра
 
   // system prompt: дата в Asia/Tomsk, профиль; сбой AGENTS.md не уронил задачу
   const system = llm.requests[0]!.messages[0]!.content!;
-  assert.ok(system.includes(PROJECT_NAME));
+  assert.match(system, /Ты помогаешь владельцу с его задачами/);
   assert.match(system, /12:00/);
   assert.match(system, /имя: Саша/);
 });
@@ -143,7 +143,7 @@ test("сессия общая для каналов: CLI продолжает р
 });
 
 test("рантайм показывает вложенные AGENTS.md до первого изменения файла", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "burmalda-runtime-agents-"));
+  const root = await mkdtemp(join(tmpdir(), "assistant-runtime-agents-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = join(root, "package", "src");
   await mkdir(directory, { recursive: true });
@@ -368,7 +368,7 @@ test("фоновое извлечение фактов сохраняет нов
     extractFacts: async (messages, _known, _session, metered) => {
       seen.push(messages);
       await extractionGate;
-      await metered.chat({ model: "burmalda-fast", messages: [] });
+      await metered.chat({ model: "assistant-fast", messages: [] });
       return ["Владелец учится в ТГУ"];
     },
   });
@@ -378,7 +378,7 @@ test("фоновое извлечение фактов сохраняет нов
   await closing;
   // расход извлечения записан отдельной строкой журнала
   assert.equal(usage.length, 2);
-  assert.equal(usage[1]![0]![0], "burmalda-fast");
+  assert.equal(usage[1]![0]![0], "assistant-fast");
   assert.deepEqual(
     seen[0]!.map((m) => m.role),
     ["user", "assistant"],

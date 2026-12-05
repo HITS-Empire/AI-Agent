@@ -2,7 +2,7 @@ import {
   renderTranscript,
   type ChatMessage,
   type LlmClient,
-} from "@burmalda/core";
+} from "@assistant/core";
 
 const EXTRACT_PROMPT = `Ты извлекаешь из диалога устойчивые факты о владельце ассистента для долговременной памяти.
 Бери только то, что пригодится в будущих разговорах: предпочтения, привычки, люди и отношения, учёба и работа,
@@ -37,7 +37,7 @@ export async function extractFacts(options: {
       },
     ],
     user: options.sessionId,
-    metadata: { tags: ["burmalda", "memory-extract"] },
+    metadata: { tags: ["assistant", "memory-extract"] },
   });
   return parseFactList(response.choices[0]?.message.content ?? "");
 }

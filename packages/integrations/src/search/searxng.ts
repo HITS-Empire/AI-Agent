@@ -24,7 +24,7 @@ export async function searchWeb(options: {
   endpoint.searchParams.set("format", "json");
   endpoint.searchParams.set("language", "ru-RU");
   const response = await fetchImpl(endpoint, {
-    headers: { accept: "application/json", "user-agent": "burmalda" },
+    headers: { accept: "application/json", "user-agent": "assistant" },
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {

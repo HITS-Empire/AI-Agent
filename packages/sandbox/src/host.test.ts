@@ -53,7 +53,7 @@ test("sanitizedEnv вырезает ключи и DATABASE_URL, PATH остав�
     LITELLM_API_KEY: "sk-secret",
     TELEGRAM_BOT_TOKEN: "123:abc",
     CALDAV_PASSWORD: "p",
-    DATABASE_URL: "postgresql://burmalda:burmalda@localhost/db",
+    DATABASE_URL: "postgresql://assistant:assistant@localhost/db",
     HOME: "/tmp",
   });
   assert.equal(env.PATH, "/usr/bin");
@@ -95,7 +95,7 @@ test(
   "bash: юникод, таймаут убивает дерево, секреты не читаются и не видны в env",
   { skip: !bashOk && "bash не установлен" },
   async () => {
-    const root = await mkdtemp(join(tmpdir(), "burmalda-sh-"));
+    const root = await mkdtemp(join(tmpdir(), "assistant-sh-"));
     const previous = process.env.LITELLM_API_KEY;
     process.env.LITELLM_API_KEY = "sk-test-secret";
     try {

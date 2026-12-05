@@ -1,4 +1,4 @@
-name: burmalda
+name: assistant
 
 # Локальная инфраструктура. Приложения (worker, cli, telegram) в dev запускаются на хосте через pnpm.
 # Все порты слушают только 127.0.0.1.
@@ -8,8 +8,8 @@ services:
     image: pgvector/pgvector:${PGVECTOR_TAG:-pg17}
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-burmalda}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-burmalda}
+      POSTGRES_USER: ${POSTGRES_USER:-assistant}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-assistant}
       POSTGRES_DB: ${POSTGRES_DB:-postgres}
       TZ: UTC
     ports:
@@ -18,7 +18,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-burmalda}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-assistant}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -57,11 +57,11 @@ services:
     environment:
       LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:?задай LITELLM_MASTER_KEY в .env}
       LITELLM_SALT_KEY: ${LITELLM_SALT_KEY:?задай LITELLM_SALT_KEY в .env}
-      DATABASE_URL: postgresql://${POSTGRES_USER:-burmalda}:${POSTGRES_PASSWORD:-burmalda}@postgres:5432/litellm
+      DATABASE_URL: postgresql://${POSTGRES_USER:-assistant}:${POSTGRES_PASSWORD:-assistant}@postgres:5432/litellm
       CHATGPT_TOKEN_DIR: /tokens/chatgpt
       LITELLM_OTEL_V2: "true"
       PHOENIX_COLLECTOR_HTTP_ENDPOINT: http://phoenix:6006/v1/traces
-      PHOENIX_PROJECT_NAME: burmalda-gateway
+      PHOENIX_PROJECT_NAME: assistant-gateway
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:
@@ -100,7 +100,7 @@ services:
       # Свежие образы Phoenix включают авторизацию по умолчанию; порт открыт только на 127.0.0.1
       PHOENIX_ENABLE_AUTH: ${PHOENIX_ENABLE_AUTH:-false}
 
-  # Локальные эмбеддинги для памяти (через шлюз как burmalda-embed). Модель: docker compose exec ollama ollama pull bge-m3
+  # Локальные эмбеддинги для памяти (через шлюз как assistant-embed). Модель: docker compose exec ollama ollama pull bge-m3
   ollama:
     image: ollama/ollama:${OLLAMA_TAG:-latest}
     restart: unless-stopped
@@ -110,7 +110,7 @@ services:
       timeout: 6s
       retries: 5
       start_period: 30s
-    # Порт наружу не публикуется: эмбеддинги доступны только через шлюз (burmalda-embed), обход LiteLLM невозможен
+    # Порт наружу не публикуется: эмбеддинги доступны только через шлюз (assistant-embed), обход LiteLLM невозможен
     volumes:
       - ollama-data:/root/.ollama
 
@@ -140,7 +140,7 @@ services:
     build:
       context: .
       dockerfile: infra/sandbox/Dockerfile
-    image: burmalda-sandbox:local
+    image: assistant-sandbox:local
     network_mode: none
     read_only: true
     tmpfs:

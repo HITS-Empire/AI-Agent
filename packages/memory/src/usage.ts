@@ -1,5 +1,5 @@
 import type pg from "pg";
-import type { ModelUsage } from "@burmalda/core";
+import type { ModelUsage } from "@assistant/core";
 
 export interface UsageRow {
   day: string;

@@ -1,16 +1,15 @@
 import { Markup, Telegraf, TelegramError } from "telegraf";
-import type { AgentEvent } from "@burmalda/shared";
-import { PROJECT_NAME, createLogger, loadConfig } from "@burmalda/shared";
+import type { AgentEvent } from "@assistant/shared";
+import { createLogger, loadConfig } from "@assistant/shared";
 import {
   EventBus,
   createAgentQueue,
   createReminderConsumer,
   enqueueAgentTask,
   ownerSession,
-} from "@burmalda/queue";
+} from "@assistant/queue";
 import {
   approvalButtons,
-  formatOwnerReply,
   isOwner,
   parseApprovalCallback,
   splitOwnerReply,
@@ -46,9 +45,7 @@ async function main(): Promise<void> {
 
   bot.start((ctx) =>
     ctx.reply(
-      formatOwnerReply(
-        "Напишите задачу. Начатый здесь разговор можно продолжить в CLI.",
-      ),
+      "Напишите задачу. Начатый здесь разговор можно продолжить в CLI.",
     ),
   );
 
@@ -60,7 +57,7 @@ async function main(): Promise<void> {
       channel: "telegram",
       text,
     });
-    await ctx.reply(formatOwnerReply("думаю…"));
+    await ctx.reply("думаю…");
   });
 
   bot.action(/^apr:[0-9a-fA-F-]{36}:[yn]$/, async (ctx) => {
@@ -69,9 +66,7 @@ async function main(): Promise<void> {
     if (!parsed) return;
     await bus.answerApproval(parsed.requestId, parsed.approved);
     await ctx.answerCbQuery(parsed.approved ? "Разрешено" : "Отклонено");
-    await ctx.editMessageText(
-      formatOwnerReply(parsed.approved ? "разрешено" : "отклонено"),
-    );
+    await ctx.editMessageText(parsed.approved ? "разрешено" : "отклонено");
   });
 
   await bus.subscribe(sessionId, (event) => {
@@ -94,9 +89,13 @@ async function main(): Promise<void> {
   );
 
   await bot.telegram
-    .setMyDescription(`${PROJECT_NAME}. Общая история с CLI.`)
+    .setMyDescription(
+      "Принимаю задачи и присылаю напоминания. История общая с CLI.",
+    )
     .catch(() => undefined);
-  await bot.telegram.setMyShortDescription(PROJECT_NAME).catch(() => undefined);
+  await bot.telegram
+    .setMyShortDescription("Задачи и напоминания")
+    .catch(() => undefined);
 
   const stop = async () => {
     bot.stop("shutdown");

@@ -27,7 +27,10 @@ export async function fetchPage(
   for (let hop = 0; hop < 5; hop += 1) {
     const response = await fetchImpl(current, {
       redirect: "manual",
-      headers: { accept: "text/html,text/plain,*/*", "user-agent": "burmalda" },
+      headers: {
+        accept: "text/html,text/plain,*/*",
+        "user-agent": "assistant",
+      },
       signal: AbortSignal.timeout(15_000),
     });
     if (REDIRECTS.has(response.status)) {

@@ -1,5 +1,5 @@
 {
-  "name": "@burmalda/queue",
+  "name": "@assistant/queue",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@burmalda/shared": "workspace:*",
+    "@assistant/shared": "workspace:*",
     "bullmq": "^6.7.10",
     "ioredis": "^5.11.1"
   }

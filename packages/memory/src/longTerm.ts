@@ -1,5 +1,5 @@
 import type pg from "pg";
-import type { EmbeddingClient } from "@burmalda/core";
+import type { EmbeddingClient } from "@assistant/core";
 import { rrfFuse, toPgVector } from "./rrf";
 
 export interface MemoryFact {

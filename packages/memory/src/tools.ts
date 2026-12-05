@@ -1,4 +1,4 @@
-import type { Tool, ToolContext } from "@burmalda/core";
+import type { Tool, ToolContext } from "@assistant/core";
 import type { LongTermMemory } from "./longTerm";
 import type { ProfileStore } from "./profile";
 

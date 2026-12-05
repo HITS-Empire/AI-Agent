@@ -13,14 +13,14 @@ import {
   openUrlTool,
   osInfoTool,
   shellTool,
-} from "@burmalda/core";
+} from "@assistant/core";
 import {
   createHostRunner,
   createSandboxRunner,
   detectHostShell,
   openOnHost,
   type ShellRunner,
-} from "@burmalda/sandbox";
+} from "@assistant/sandbox";
 import {
   IcsSource,
   InTimeSource,
@@ -31,8 +31,8 @@ import {
   type AliceClient,
   type ExternalScheduleSource,
   type PersonalCalendar,
-} from "@burmalda/integrations";
-import { createBullReminderStore } from "@burmalda/queue";
+} from "@assistant/integrations";
+import { createBullReminderStore } from "@assistant/queue";
 import {
   LongTermMemory,
   ProfileStore,
@@ -42,9 +42,9 @@ import {
   extractFacts,
   memoryTools,
   migrate,
-} from "@burmalda/memory";
-import { createTracing, type Tracing } from "@burmalda/observability";
-import type { AppConfig, Logger } from "@burmalda/shared";
+} from "@assistant/memory";
+import { createTracing, type Tracing } from "@assistant/observability";
+import type { AppConfig, Logger } from "@assistant/shared";
 import { AgentRuntime } from "./runtime";
 import { aliceTools } from "./tools/alice";
 import { calendarTools, scheduleTool } from "./tools/calendar";
@@ -74,7 +74,7 @@ export async function createRuntimeFromConfig(
     root?: string;
     extraTools?: (tools: ToolRegistry) => void;
   } = {
-    serviceName: "burmalda",
+    serviceName: "assistant",
   },
 ): Promise<RuntimeBundle> {
   const root = options.root ?? process.cwd();
@@ -119,7 +119,7 @@ export async function createRuntimeFromConfig(
       sessionId: ctx.sessionId,
       mountProjectDependencies:
         workspace === resolve(import.meta.dirname, "../../..") &&
-        config.sandbox.image === "burmalda-sandbox:local",
+        config.sandbox.image === "assistant-sandbox:local",
       log: (level, data, msg) => log[level](data, msg),
     });
     sandboxes.set(ctx.sessionId, runner);
@@ -132,7 +132,7 @@ export async function createRuntimeFromConfig(
   tools.register(loadSkillTool([resolve(root, "skills")]));
   tools.register(osInfoTool(detectHostShell()));
   tools.register(shellTool({ getRunner, host: hostShell }));
-  tools.register(listProcessesTool({ getRunner }));
+  tools.register(listProcessesTool({ getRunner, host: hostShell }));
   tools.register(openUrlTool({ open: openOnHost }));
   for (const tool of aliceTools(aliceClientFromEnv())) tools.register(tool);
   tools.register(webSearchTool());
@@ -163,7 +163,7 @@ export async function createRuntimeFromConfig(
     context: {
       ...config.context,
       providerOverheadTokens: Number(
-        process.env.BURMALDA_PROVIDER_OVERHEAD_TOKENS ?? 1700,
+        process.env.ASSISTANT_PROVIDER_OVERHEAD_TOKENS ?? 1700,
       ),
     },
     tracer: tracing?.tracer ?? noopTracer,

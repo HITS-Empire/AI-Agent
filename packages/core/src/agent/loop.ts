@@ -55,7 +55,7 @@ export type AgentLoopEvent =
       latencyMs?: number;
     };
 
-/** Совпадает по форме с TokenUsage из @burmalda/shared (у ядра нет зависимостей). */
+/** Совпадает по форме с TokenUsage из @assistant/shared (у ядра нет зависимостей). */
 export interface TokenUsage {
   promptTokens: number;
   completionTokens: number;
@@ -87,7 +87,7 @@ export async function runAgent(
     "AGENT",
     {
       "session.id": ctx.sessionId,
-      "burmalda.task_id": ctx.taskId,
+      "assistant.task_id": ctx.taskId,
       "llm.model_name": model,
       "input.value": previewValue(lastUserText(messages)),
     },
@@ -110,8 +110,8 @@ export async function runAgent(
       "llm.token_count.prompt": total.promptTokens,
       "llm.token_count.completion": total.completionTokens,
       "llm.token_count.total": total.totalTokens,
-      "burmalda.steps": steps,
-      "burmalda.stopped_by": stoppedBy,
+      "assistant.steps": steps,
+      "assistant.stopped_by": stoppedBy,
     });
     agentSpan.end();
     return {
@@ -198,7 +198,7 @@ export async function runAgent(
         );
         toolSpan.setAttributes({
           "output.value": previewValue(outcome.content),
-          "burmalda.tool_ok": outcome.ok,
+          "assistant.tool_ok": outcome.ok,
         });
         toolSpan.end();
         onEvent?.({
@@ -257,7 +257,7 @@ async function callModel(
           ? { tools: specs, tool_choice: "auto" as const }
           : {}),
         user: ctx.sessionId,
-        metadata: { tags: ["burmalda"], task_id: ctx.taskId },
+        metadata: { tags: ["assistant"], task_id: ctx.taskId },
       },
       ctx.signal,
     );
@@ -265,7 +265,7 @@ async function callModel(
       "llm.token_count.prompt": response.usage?.prompt_tokens,
       "llm.token_count.completion": response.usage?.completion_tokens,
       "llm.token_count.total": response.usage?.total_tokens,
-      "burmalda.cost_usd": response.meta?.costUsd,
+      "assistant.cost_usd": response.meta?.costUsd,
       "output.value": previewValue(response.choices[0]?.message),
     });
     return response;

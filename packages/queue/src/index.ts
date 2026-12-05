@@ -1,4 +1,4 @@
-import type { AgentEvent, AgentTask } from "@burmalda/shared";
+import type { AgentEvent, AgentTask } from "@assistant/shared";
 import { Queue, Worker, type Job } from "bullmq";
 import { Redis } from "ioredis";
 
@@ -6,8 +6,8 @@ import { Redis } from "ioredis";
  * Общая очередь задач для всех интерфейсов. Telegram и CLI кладут задачи сюда,
  * worker выполняет и публикует AgentEvent в канал events:<sessionId>.
  */
-export const AGENT_QUEUE = "burmalda-agent";
-export const REMINDERS_QUEUE = "burmalda-reminders";
+export const AGENT_QUEUE = "assistant-agent";
+export const REMINDERS_QUEUE = "assistant-reminders";
 
 export const eventsChannel = (sessionId: string): string =>
   `events:${sessionId}`;

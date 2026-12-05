@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { AgentEvent, AgentTask, Channel } from "@burmalda/shared";
+import type { AgentEvent, AgentTask, Channel } from "@assistant/shared";
 import type { Queue } from "bullmq";
 
 /** Одна сессия владельца на все каналы: начатое в Telegram продолжается в CLI. */
 export function ownerSession(): { ownerId: string; sessionId: string } {
-  const ownerId = process.env.BURMALDA_OWNER_ID?.trim() || "owner";
+  const ownerId = process.env.ASSISTANT_OWNER_ID?.trim() || "owner";
   const sessionId =
-    process.env.BURMALDA_SESSION_ID?.trim() || `${ownerId}:main`;
+    process.env.ASSISTANT_SESSION_ID?.trim() || `${ownerId}:main`;
   return { ownerId, sessionId };
 }
 

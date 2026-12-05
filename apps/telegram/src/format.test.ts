@@ -1,34 +1,26 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PROJECT_NAME } from "@burmalda/shared";
 import {
   approvalButtons,
-  formatOwnerReply,
   isOwner,
   parseApprovalCallback,
   splitOwnerReply,
 } from "./format";
 
-test("ответ бота начинается с названия проекта", () => {
-  const text = formatOwnerReply("привет");
-  assert.equal(text.startsWith(PROJECT_NAME), true);
-  assert.match(text, /привет/);
+test("короткий ответ отправляется без добавленного заголовка", () => {
+  assert.deepEqual(splitOwnerReply("привет"), ["привет"]);
 });
 
 test("длинный ответ разбивается без потери текста и разрыва символа", () => {
-  const header = formatOwnerReply("");
-  const limit = 4096 - header.length;
-  const exact = "а".repeat(limit);
-  assert.deepEqual(splitOwnerReply(exact), [formatOwnerReply(exact)]);
+  const exact = "а".repeat(4096);
+  assert.deepEqual(splitOwnerReply(exact), [exact]);
 
   const text = `${exact.slice(1)}𐍈\n${exact}\nпоследняя строка`;
   const parts = splitOwnerReply(text);
   assert.equal(parts.length, 3);
-  assert.ok(
-    parts.every((part) => part.startsWith(header) && part.length <= 4096),
-  );
-  assert.equal(parts[0], formatOwnerReply(exact.slice(1)));
-  assert.equal(parts.map((part) => part.slice(header.length)).join(""), text);
+  assert.ok(parts.every((part) => part.length <= 4096));
+  assert.equal(parts[0], exact.slice(1));
+  assert.equal(parts.join(""), text);
 });
 
 test("бот принимает запросы владельца только в личном чате", () => {

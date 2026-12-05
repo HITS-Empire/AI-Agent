@@ -41,7 +41,7 @@ export function contextTokens(
 
 export interface CompactionOptions {
   llm: LlmClient;
-  /** Дешёвая модель для саммари (burmalda-fast). */
+  /** Дешёвая модель для саммари (assistant-fast). */
   model: string;
   contextWindow: number;
   /** Доля окна, после которой сжимаем (0.7 = 70%). */
@@ -136,7 +136,7 @@ export class ContextManager {
       "context.compaction",
       "CHAIN",
       {
-        "burmalda.tokens_before": tokensBefore,
+        "assistant.tokens_before": tokensBefore,
         "session.id": this.options.sessionId,
       },
       this.options.parentSpan,
@@ -164,8 +164,8 @@ export class ContextManager {
           : ((await this.summarize(messages, tokensBefore, span)) ??
             prunedResult);
       span.setAttributes({
-        "burmalda.compaction_kind": result?.kind ?? "none",
-        "burmalda.tokens_after": result?.tokensAfter,
+        "assistant.compaction_kind": result?.kind ?? "none",
+        "assistant.tokens_after": result?.tokensAfter,
       });
       return result;
     } catch (error) {
@@ -260,7 +260,7 @@ export class ContextManager {
       model: this.options.model,
       messages: [system, { ...user, content }],
       user: this.options.sessionId,
-      metadata: { tags: ["burmalda", "compaction"] },
+      metadata: { tags: ["assistant", "compaction"] },
     });
     this.options.usage?.record(this.options.model, response);
 

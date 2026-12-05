@@ -12,8 +12,8 @@ import {
 
 test("docker run: изоляция, лимиты, без docker.sock и без секретов в окружении", () => {
   const args = sandboxCreateArgs({
-    image: "burmalda-sandbox:local",
-    name: "burmalda-sb-test",
+    image: "assistant-sandbox:local",
+    name: "assistant-sb-test",
     workspaceDir: "/work/repo",
     uid: 1000,
     gid: 1000,
@@ -54,7 +54,7 @@ test("docker run: изоляция, лимиты, без docker.sock и без �
     "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
   ]);
   assert.deepEqual(args.slice(-3), [
-    "burmalda-sandbox:local",
+    "assistant-sandbox:local",
     "sleep",
     "infinity",
   ]);
@@ -62,7 +62,7 @@ test("docker run: изоляция, лимиты, без docker.sock и без �
 
 test("docker exec ограничивает команду timeout и не ходит через оболочку хоста", () => {
   const args = sandboxExecArgs(
-    "burmalda-sb-test",
+    "assistant-sb-test",
     1000,
     1000,
     "echo привет",
@@ -77,12 +77,12 @@ test("docker exec ограничивает команду timeout и не ход
 test("имя контейнера стабильно и без двоеточий из sessionId", () => {
   const name = sandboxContainerName("owner:main");
   assert.equal(name, sandboxContainerName("owner:main"));
-  assert.match(name, /^burmalda-sb-[a-zA-Z0-9_.-]+$/);
+  assert.match(name, /^assistant-sb-[a-zA-Z0-9_.-]+$/);
   assert.equal(name.includes(":"), false);
 });
 
 test("маски секретов не указывают на сами файлы", async () => {
-  const root = await mkdtemp(join(tmpdir(), "burmalda-mask-"));
+  const root = await mkdtemp(join(tmpdir(), "assistant-mask-"));
   try {
     await writeFile(join(root, ".env"), "TOKEN=secret");
     await writeFile(join(root, ".env.example"), "TOKEN=");

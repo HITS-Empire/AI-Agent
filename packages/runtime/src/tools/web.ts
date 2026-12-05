@@ -1,10 +1,10 @@
-import type { Tool } from "@burmalda/core";
+import type { Tool } from "@assistant/core";
 import {
   fetchPage,
   searchWeb,
   type PageText,
   type SearchHit,
-} from "@burmalda/integrations";
+} from "@assistant/integrations";
 
 export function webSearchTool(
   search: (query: string, limit: number) => Promise<SearchHit[]> = (

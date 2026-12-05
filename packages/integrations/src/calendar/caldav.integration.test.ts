@@ -29,7 +29,7 @@ test("Radicale: создать, прочитать и удалить событ�
   const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
   const end = new Date(start.getTime() + 60 * 60 * 1000);
   const created = await calendar.createEvent({
-    title: "бурмалда-тест",
+    title: "тест-ассистента",
     start: start.toISOString(),
     end: end.toISOString(),
   });
@@ -40,7 +40,7 @@ test("Radicale: создать, прочитать и удалить событ�
     );
     assert.equal(
       listed.some(
-        (event) => event.id === created.id && event.title === "бурмалда-тест",
+        (event) => event.id === created.id && event.title === "тест-ассистента",
       ),
       true,
     );

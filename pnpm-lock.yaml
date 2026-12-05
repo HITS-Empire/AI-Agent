@@ -32,25 +32,25 @@ importers:
 
   apps/cli:
     dependencies:
-      '@burmalda/core':
+      '@assistant/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@burmalda/queue':
+      '@assistant/queue':
         specifier: workspace:*
         version: link:../../packages/queue
-      '@burmalda/runtime':
+      '@assistant/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
-      '@burmalda/shared':
+      '@assistant/shared':
         specifier: workspace:*
         version: link:../../packages/shared
 
   apps/telegram:
     dependencies:
-      '@burmalda/queue':
+      '@assistant/queue':
         specifier: workspace:*
         version: link:../../packages/queue
-      '@burmalda/shared':
+      '@assistant/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       telegraf:
@@ -59,22 +59,22 @@ importers:
 
   apps/worker:
     dependencies:
-      '@burmalda/core':
+      '@assistant/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@burmalda/memory':
+      '@assistant/memory':
         specifier: workspace:*
         version: link:../../packages/memory
-      '@burmalda/queue':
+      '@assistant/queue':
         specifier: workspace:*
         version: link:../../packages/queue
-      '@burmalda/runtime':
+      '@assistant/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
-      '@burmalda/sandbox':
+      '@assistant/sandbox':
         specifier: workspace:*
         version: link:../../packages/sandbox
-      '@burmalda/shared':
+      '@assistant/shared':
         specifier: workspace:*
         version: link:../../packages/shared
 
@@ -82,16 +82,16 @@ importers:
 
   packages/integrations:
     dependencies:
-      '@burmalda/shared':
+      '@assistant/shared':
         specifier: workspace:*
         version: link:../shared
 
   packages/memory:
     dependencies:
-      '@burmalda/core':
+      '@assistant/core':
         specifier: workspace:*
         version: link:../core
-      '@burmalda/shared':
+      '@assistant/shared':
         specifier: workspace:*
         version: link:../shared
       pg:
@@ -104,7 +104,7 @@ importers:
 
   packages/observability:
     dependencies:
-      '@burmalda/core':
+      '@assistant/core':
         specifier: workspace:*
         version: link:../core
       '@opentelemetry/api':
@@ -125,7 +125,7 @@ importers:
 
   packages/queue:
     dependencies:
-      '@burmalda/shared':
+      '@assistant/shared':
         specifier: workspace:*
         version: link:../shared
       bullmq:
@@ -137,31 +137,31 @@ importers:
 
   packages/runtime:
     dependencies:
-      '@burmalda/core':
+      '@assistant/core':
         specifier: workspace:*
         version: link:../core
-      '@burmalda/integrations':
+      '@assistant/integrations':
         specifier: workspace:*
         version: link:../integrations
-      '@burmalda/memory':
+      '@assistant/memory':
         specifier: workspace:*
         version: link:../memory
-      '@burmalda/observability':
+      '@assistant/observability':
         specifier: workspace:*
         version: link:../observability
-      '@burmalda/queue':
+      '@assistant/queue':
         specifier: workspace:*
         version: link:../queue
-      '@burmalda/sandbox':
+      '@assistant/sandbox':
         specifier: workspace:*
         version: link:../sandbox
-      '@burmalda/shared':
+      '@assistant/shared':
         specifier: workspace:*
         version: link:../shared
 
   packages/sandbox:
     dependencies:
-      '@burmalda/shared':
+      '@assistant/shared':
         specifier: workspace:*
         version: link:../shared
 

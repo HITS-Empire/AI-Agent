@@ -1,6 +1,6 @@
 /**
  * Минимальный интерфейс трассировки для ядра. Реализация на OpenTelemetry живёт в harness
- * (`@burmalda/observability`), ядро от библиотек не зависит. Атрибуты — в духе OpenInference,
+ * (`@assistant/observability`), ядро от библиотек не зависит. Атрибуты — в духе OpenInference,
  * чтобы Phoenix показывал спаны агента, LLM и инструментов.
  */
 export type SpanKind =

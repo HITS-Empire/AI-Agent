@@ -103,7 +103,7 @@ export class McpClient {
         protocolVersion: MCP_PROTOCOL_VERSION,
         capabilities: {},
         clientInfo: {
-          name: this.options.clientName ?? "burmalda",
+          name: this.options.clientName ?? "assistant",
           version: this.options.clientVersion ?? "0.1.0",
         },
       },
@@ -172,7 +172,8 @@ export class McpClient {
       this.options.requestTimeoutMs ?? 120_000,
     );
     const text = renderContent(result);
-    return result.isError ? `Ошибка MCP-инструмента: ${text}` : text;
+    if (result.isError) throw new Error(`Ошибка MCP-инструмента: ${text}`);
+    return text;
   }
 
   async close(): Promise<void> {

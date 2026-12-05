@@ -81,7 +81,7 @@ test("саммаризация: старая часть заменена сво�
   const messages = conversation(10);
   const manager = new ContextManager({
     llm,
-    model: "burmalda-fast",
+    model: "assistant-fast",
     contextWindow: 1000,
     compactAt: 0.5,
     keepRecent: 6,
@@ -105,7 +105,7 @@ test("саммаризация: старая часть заменена сво�
   assert.equal(result!.removedMessages + result!.keptMessages, 40);
 
   // в модель ушла дешёвая модель и расшифровка без tool-разметки API
-  assert.equal(llm.requests[0]!.model, "burmalda-fast");
+  assert.equal(llm.requests[0]!.model, "assistant-fast");
   assert.match(
     llm.requests[0]!.messages[1]!.content as string,
     /\[владелец\] вопрос 0/,
@@ -179,7 +179,7 @@ test("одна длинная задача без новых user: режетс�
   ]);
   const manager = new ContextManager({
     llm,
-    model: "burmalda-fast",
+    model: "assistant-fast",
     contextWindow: 1000,
     compactAt: 0.5,
     keepRecent: 4,

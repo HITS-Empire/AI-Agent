@@ -45,7 +45,7 @@ test("htmlToText убирает скрипты и теги", () => {
 test("searchWeb читает JSON SearXNG", async () => {
   const hits = await searchWeb({
     baseUrl: "http://searx.local",
-    query: "бурмалда",
+    query: "расписание",
     limit: 1,
     fetchImpl: async (input) => {
       const url = String(input);

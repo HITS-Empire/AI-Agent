@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ToolContext } from "@burmalda/core";
-import type { PersonalCalendar, CalendarEvent } from "@burmalda/integrations";
-import { createMemoryReminderStore } from "@burmalda/queue";
+import type { ToolContext } from "@assistant/core";
+import type { PersonalCalendar, CalendarEvent } from "@assistant/integrations";
+import { createMemoryReminderStore } from "@assistant/queue";
 import { calendarTools, scheduleTool } from "./calendar";
 import { reminderTools } from "./reminders";
 import { fetchUrlTool, webSearchTool } from "./web";
@@ -19,7 +19,7 @@ test("web_search и fetch_url отдают данные, а не сырой HTML
     { title: "Документ", url: "https://example.com", snippet: "кратко" },
   ]);
   assert.equal(
-    await search.execute({ query: "бурмалда", limit: 3 }, ctx),
+    await search.execute({ query: "расписание", limit: 3 }, ctx),
     JSON.stringify([
       { title: "Документ", url: "https://example.com", snippet: "кратко" },
     ]),

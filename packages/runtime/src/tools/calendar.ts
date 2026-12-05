@@ -1,9 +1,9 @@
-import type { Tool } from "@burmalda/core";
+import type { Tool } from "@assistant/core";
 import type {
   CalendarEvent,
   ExternalScheduleSource,
   PersonalCalendar,
-} from "@burmalda/integrations";
+} from "@assistant/integrations";
 
 export interface CalendarToolSources {
   personal?: PersonalCalendar;

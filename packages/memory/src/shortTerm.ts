@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { SUMMARY_PREFIX, type ChatMessage } from "@burmalda/core";
+import { SUMMARY_PREFIX, type ChatMessage } from "@assistant/core";
 
 /**
  * Краткосрочная память: история сессии. Сессия принадлежит владельцу, а не каналу,

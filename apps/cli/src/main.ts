@@ -8,8 +8,11 @@ import {
   createLogger,
   loadConfig,
   type AgentEvent,
-} from "@burmalda/shared";
-import { createRuntimeFromConfig, type RuntimeBundle } from "@burmalda/runtime";
+} from "@assistant/shared";
+import {
+  createRuntimeFromConfig,
+  type RuntimeBundle,
+} from "@assistant/runtime";
 import {
   EventBus,
   createAgentQueue,
@@ -18,7 +21,7 @@ import {
   ownerSession,
   reduceTurn,
   type TurnState,
-} from "@burmalda/queue";
+} from "@assistant/queue";
 
 /**
  * CLI персонального ассистента.
@@ -49,7 +52,7 @@ async function main(): Promise<void> {
     stderr: true,
   });
   const bundle = await createRuntimeFromConfig(config, log, {
-    serviceName: "burmalda-cli",
+    serviceName: "assistant-cli",
     root: resolve(import.meta.dirname, "../../.."),
   });
   stdout.write(`  сессия ${sessionId} · /usage — расход · /exit — выход\n\n`);

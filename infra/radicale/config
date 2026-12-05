@@ -1,4 +1,4 @@
-# Radicale — свой CalDAV-сервер для личного календаря «бурмалды».
+# Radicale — свой CalDAV-сервер для личного календаря ассистента.
 # Слушает только 127.0.0.1 на хосте (см. docker-compose.yml), поэтому вход упрощён:
 # htpasswd с plain-паролем из ./.secrets/radicale/users (файл создаётся по README, в git не попадает).
 [server]

@@ -1,5 +1,5 @@
 {
-  "name": "@burmalda/integrations",
+  "name": "@assistant/integrations",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,6 +7,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@burmalda/shared": "workspace:*"
+    "@assistant/shared": "workspace:*"
   }
 }

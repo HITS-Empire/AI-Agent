@@ -23,7 +23,7 @@ export class IcsSource implements ExternalScheduleSource {
     for (let hop = 0; hop < 5; hop += 1) {
       response = await this.fetchImpl(current, {
         redirect: "manual",
-        headers: { accept: "text/calendar,*/*", "user-agent": "burmalda" },
+        headers: { accept: "text/calendar,*/*", "user-agent": "assistant" },
         signal: AbortSignal.timeout(15_000),
       });
       if (!REDIRECTS.has(response.status)) break;

@@ -1,5 +1,5 @@
 {
-  "name": "@burmalda/worker",
+  "name": "@assistant/worker",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,11 +8,11 @@
     "start": "tsx --env-file-if-exists=../../.env src/main.ts"
   },
   "dependencies": {
-    "@burmalda/core": "workspace:*",
-    "@burmalda/memory": "workspace:*",
-    "@burmalda/queue": "workspace:*",
-    "@burmalda/runtime": "workspace:*",
-    "@burmalda/sandbox": "workspace:*",
-    "@burmalda/shared": "workspace:*"
+    "@assistant/core": "workspace:*",
+    "@assistant/memory": "workspace:*",
+    "@assistant/queue": "workspace:*",
+    "@assistant/runtime": "workspace:*",
+    "@assistant/sandbox": "workspace:*",
+    "@assistant/shared": "workspace:*"
   }
 }

@@ -18,8 +18,8 @@ import {
   type ModelUsage,
   type ToolRegistry,
   type Tracer,
-} from "@burmalda/core";
-import type { AgentEvent, Channel } from "@burmalda/shared";
+} from "@assistant/core";
+import type { AgentEvent, Channel } from "@assistant/shared";
 import { buildSystemPrompt, type PromptParts } from "./prompt";
 
 /** Хранилище истории сессии (ShortTermMemory на Postgres или память процесса в тестах). */
@@ -216,10 +216,10 @@ export class AgentRuntime {
     const workspaceRoot =
       deps.workspaceRoot ?? resolve(process.env.WORKSPACE_DIR ?? process.cwd());
 
-    const root = tracer.startSpan("burmalda.task", "CHAIN", {
+    const root = tracer.startSpan("assistant.task", "CHAIN", {
       "session.id": input.sessionId,
-      "burmalda.task_id": taskId,
-      "burmalda.channel": input.channel,
+      "assistant.task_id": taskId,
+      "assistant.channel": input.channel,
       "input.value": input.text.slice(0, 4000),
     });
 
@@ -371,7 +371,7 @@ export class AgentRuntime {
       root.setAttributes({
         "output.value": result.finalText.slice(0, 4000),
         "llm.token_count.total": total.totalTokens,
-        "burmalda.cost_usd": total.costUsd,
+        "assistant.cost_usd": total.costUsd,
       });
 
       await this.safe(
@@ -450,7 +450,7 @@ export class AgentRuntime {
     const tracer = this.deps.tracer ?? noopTracer;
     const span = tracer.startSpan("memory.extract", "CHAIN", {
       "session.id": input.sessionId,
-      "burmalda.task_id": taskId,
+      "assistant.task_id": taskId,
     });
     const llm = tracedClient(meteredClient(this.deps.llm, meter), tracer, span);
     try {

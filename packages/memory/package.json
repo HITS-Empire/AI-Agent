@@ -1,5 +1,5 @@
 {
-  "name": "@burmalda/memory",
+  "name": "@assistant/memory",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,9 +7,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@burmalda/shared": "workspace:*",
+    "@assistant/shared": "workspace:*",
     "pg": "^8.23.1",
-    "@burmalda/core": "workspace:*"
+    "@assistant/core": "workspace:*"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1"

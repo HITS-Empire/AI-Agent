@@ -1,5 +1,5 @@
 {
-  "name": "@burmalda/runtime",
+  "name": "@assistant/runtime",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -7,12 +7,12 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@burmalda/core": "workspace:*",
-    "@burmalda/integrations": "workspace:*",
-    "@burmalda/memory": "workspace:*",
-    "@burmalda/observability": "workspace:*",
-    "@burmalda/queue": "workspace:*",
-    "@burmalda/sandbox": "workspace:*",
-    "@burmalda/shared": "workspace:*"
+    "@assistant/core": "workspace:*",
+    "@assistant/integrations": "workspace:*",
+    "@assistant/memory": "workspace:*",
+    "@assistant/observability": "workspace:*",
+    "@assistant/queue": "workspace:*",
+    "@assistant/sandbox": "workspace:*",
+    "@assistant/shared": "workspace:*"
   }
 }

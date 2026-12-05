@@ -6,7 +6,7 @@ import { GatewayClient, GatewayError } from "../packages/core/src/index";
 
 const base = process.env.LITELLM_BASE_URL ?? "http://127.0.0.1:4000";
 const master = process.env.LITELLM_MASTER_KEY;
-const model = process.env.BURMALDA_MODEL_FAST ?? "burmalda-fast";
+const model = process.env.ASSISTANT_MODEL_FAST ?? "assistant-fast";
 if (!master) throw new Error("нужен LITELLM_MASTER_KEY в .env");
 
 async function admin<T>(path: string, body: unknown): Promise<T> {

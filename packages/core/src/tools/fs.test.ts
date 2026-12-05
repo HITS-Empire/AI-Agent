@@ -34,7 +34,7 @@ async function tempDir(prefix: string): Promise<string> {
 }
 
 test("read/write/edit: диапазон строк и уникальная замена", async () => {
-  const root = await tempDir("burmalda-fs-");
+  const root = await tempDir("assistant-fs-");
   try {
     const written = await tool("write_file").execute(
       { path: "docs/a.txt", content: "альфа\nбета\nальфа\n" },
@@ -71,8 +71,8 @@ test("read/write/edit: диапазон строк и уникальная за�
 });
 
 test("выход за workspace: .. и симлинк требуют подтверждения, секреты закрыты", async () => {
-  const root = await tempDir("burmalda-fs-");
-  const outside = await tempDir("burmalda-out-");
+  const root = await tempDir("assistant-fs-");
+  const outside = await tempDir("assistant-out-");
   try {
     await writeFile(join(outside, "note.txt"), "снаружи");
     await writeFile(join(root, ".env"), "TOKEN=secret");
@@ -114,7 +114,7 @@ test("выход за workspace: .. и симлинк требуют подтв�
 });
 
 test("list_dir: дерево, .gitignore и секреты", async () => {
-  const root = await tempDir("burmalda-tree-");
+  const root = await tempDir("assistant-tree-");
   try {
     await mkdir(join(root, "src"), { recursive: true });
     await mkdir(join(root, "node_modules", "pkg"), { recursive: true });
@@ -148,7 +148,7 @@ test("list_dir: дерево, .gitignore и секреты", async () => {
 });
 
 test("search_files ищет по тексту и уважает glob", async () => {
-  const root = await tempDir("burmalda-search-");
+  const root = await tempDir("assistant-search-");
   try {
     await mkdir(join(root, "src"), { recursive: true });
     await writeFile(join(root, "src", "app.ts"), "const token = 1;\n");
@@ -166,7 +166,7 @@ test("search_files ищет по тексту и уважает glob", async () 
 });
 
 test("load_skill возвращает тело без frontmatter", async () => {
-  const root = await tempDir("burmalda-load-");
+  const root = await tempDir("assistant-load-");
   try {
     await mkdir(join(root, "demo"), { recursive: true });
     await writeFile(

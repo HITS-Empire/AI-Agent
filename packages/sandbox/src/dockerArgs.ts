@@ -62,7 +62,7 @@ export function sandboxCreateArgs(options: SandboxCreateOptions): string[] {
     "-w",
     "/workspace",
     "--label",
-    "burmalda.sandbox=1",
+    "assistant.sandbox=1",
   ];
   for (const mask of options.masks ?? []) {
     args.push("-v", `${mask.hostPath}:${mask.containerPath}:ro`);
@@ -106,7 +106,7 @@ export function sandboxContainerName(sessionId: string): string {
     .digest("hex")
     .slice(0, 12);
   const safe = sessionId.replace(/[^a-zA-Z0-9_.-]/g, "").slice(0, 24);
-  return `burmalda-sb-${safe || "session"}-${hash}`;
+  return `assistant-sb-${safe || "session"}-${hash}`;
 }
 
 /**
@@ -129,7 +129,7 @@ export async function secretMasks(
     if (name === ".secrets") {
       const empty = join(
         tmpdir(),
-        `burmalda-mask-${sandboxContainerName(root).slice(-12)}`,
+        `assistant-mask-${sandboxContainerName(root).slice(-12)}`,
       );
       await mkdir(empty, { recursive: true });
       masks.push({

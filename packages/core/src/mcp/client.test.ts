@@ -48,9 +48,9 @@ test("stdio: initialize, пагинация tools/list, tools/call, ошибки
       "echo: привет",
     );
     assert.equal(await client.callTool("add", { a: 2, b: 3 }), '{"sum":5}');
-    assert.equal(
-      await client.callTool("fail", {}),
-      "Ошибка MCP-инструмента: сломалось",
+    await assert.rejects(
+      client.callTool("fail", {}),
+      /Ошибка MCP-инструмента: сломалось/,
     );
     await assert.rejects(client.callTool("missing", {}), JsonRpcRemoteError);
 
@@ -78,13 +78,17 @@ test("stdio: инструменты сервера регистрируются 
       "mcp__fake__add",
       "mcp__fake__fail",
     ]);
-    const outcome = await registry.call("mcp__fake__echo", '{"text":"x"}', {
+    const ctx = {
       sessionId: "s",
       taskId: "t",
       workspaceRoot: "/",
       requestApproval: async () => true,
-    });
+    };
+    const outcome = await registry.call("mcp__fake__echo", '{"text":"x"}', ctx);
     assert.deepEqual(outcome, { ok: true, content: "echo: x" });
+    const failed = await registry.call("mcp__fake__fail", "{}", ctx);
+    assert.equal(failed.ok, false);
+    assert.match(failed.content, /сломалось/);
   } finally {
     await client.close();
   }
@@ -94,7 +98,7 @@ test("stdio: внятная ошибка, если команды нет", async
   const client = new McpClient({
     name: "x",
     transport: "stdio",
-    command: "/nonexistent/burmalda-mcp",
+    command: "/nonexistent/assistant-mcp",
   });
   await assert.rejects(client.connect(), /Не удалось запустить MCP-сервер/);
 });
@@ -214,8 +218,8 @@ test("http: сессия, версия протокола в заголовка�
     const tools = await client.listTools();
     assert.equal(tools[0]?.name, "search_repos");
     assert.equal(
-      await client.callTool("search_repos", { q: "burmalda" }),
-      "repos for burmalda",
+      await client.callTool("search_repos", { q: "assistant" }),
+      "repos for assistant",
     );
     await client.close();
 

@@ -46,18 +46,18 @@ export function loadConfig(): AppConfig {
       baseUrl: env("LITELLM_BASE_URL", "http://127.0.0.1:4000"),
       apiKey: env("LITELLM_API_KEY", ""),
       models: {
-        main: env("BURMALDA_MODEL_MAIN", "burmalda-main"),
-        fast: env("BURMALDA_MODEL_FAST", "burmalda-fast"),
-        embed: env("BURMALDA_MODEL_EMBED", "burmalda-embed"),
+        main: env("ASSISTANT_MODEL_MAIN", "assistant-main"),
+        fast: env("ASSISTANT_MODEL_FAST", "assistant-fast"),
+        embed: env("ASSISTANT_MODEL_EMBED", "assistant-embed"),
       },
     },
     context: {
-      window: envNumber("BURMALDA_CONTEXT_WINDOW", 200_000),
-      compactAt: envNumber("BURMALDA_COMPACT_AT", 0.7),
+      window: envNumber("ASSISTANT_CONTEXT_WINDOW", 200_000),
+      compactAt: envNumber("ASSISTANT_COMPACT_AT", 0.7),
     },
     databaseUrl: env(
       "DATABASE_URL",
-      "postgresql://burmalda:burmalda@127.0.0.1:5432/burmalda",
+      "postgresql://assistant:assistant@127.0.0.1:5432/assistant",
     ),
     redisUrl: env("REDIS_URL", "redis://127.0.0.1:6379"),
     telegram: {
@@ -65,7 +65,7 @@ export function loadConfig(): AppConfig {
       ownerId: env("TELEGRAM_OWNER_ID", ""),
     },
     sandbox: {
-      image: env("SANDBOX_IMAGE", "burmalda-sandbox:local"),
+      image: env("SANDBOX_IMAGE", "assistant-sandbox:local"),
       shellMode,
       workspaceDir: env("WORKSPACE_DIR", "."),
     },

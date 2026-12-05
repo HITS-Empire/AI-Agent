@@ -5,13 +5,12 @@
 
 ## Жёсткие условия лабы
 
-- `packages/core` — ядро агента **без библиотек**: только `node:*`, свои модули и `@burmalda/shared`.
+- `packages/core` — ядро агента **без библиотек**: только `node:*` и свои модули.
   Никаких openai/anthropic SDK, LangChain, Vercel AI SDK, `@modelcontextprotocol/sdk` и т. п. Это проверяет ESLint (`no-restricted-imports`).
   Цикл агента, tool calling, MCP-клиент (JSON-RPC 2.0 по stdio и Streamable HTTP), compaction, AGENTS.md/SKILL.md — пишем сами.
 - Open-source агентов (Codex, OpenHands, OpenClaw, Aider, …) можно читать для вдохновения, копировать код нельзя.
-- Все вызовы моделей (чат и эмбеддинги) — только через LiteLLM (`GatewayClient`, алиасы `burmalda-*`). Прямой запрос к провайдеру — нарушение задания.
+- Все вызовы моделей (чат и эмбеддинги) — только через LiteLLM (`GatewayClient`, алиасы `assistant-*`). Прямой запрос к провайдеру — нарушение задания.
 - Все shell-команды и код агента по умолчанию выполняются в Docker-песочнице. Host-shell — только по явному подтверждению владельца.
-- Используй `PROJECT_NAME` из `@burmalda/shared` для названия проекта в интерфейсах.
 
 ## Стек и структура
 
@@ -28,7 +27,7 @@
 
 ## Как работать
 
-- Код без модели тестируем на `FakeLlmClient` или `burmalda-mock`, токены тратим только там, где без живой модели не проверить.
+- Код без модели тестируем на `FakeLlmClient` или `assistant-mock`, токены тратим только там, где без живой модели не проверить.
 - Перед коммитом: `pnpm check` (typecheck + lint + prettier). CI гоняет то же на Linux, macOS и Windows.
 - Стиль как в Sonella: двойные кавычки, trailing commas, JSDoc-комментарии по-русски там, где неочевидно «зачем».
 - Незаконченное помечаем `notImplemented("…")` или `TODO(A|B): …` с владельцем. Поиск по ним = список оставшихся задач.

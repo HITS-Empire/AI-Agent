@@ -1,7 +1,7 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { FakeEmbeddingClient, type ChatMessage } from "@burmalda/core";
+import { FakeEmbeddingClient, type ChatMessage } from "@assistant/core";
 import {
   LongTermMemory,
   ProfileStore,
@@ -13,7 +13,7 @@ import {
 
 /**
  * Интеграционные тесты на настоящем Postgres + pgvector. Запуск:
- * TEST_DATABASE_URL=postgresql://burmalda:burmalda@127.0.0.1:5432/burmalda pnpm test
+ * TEST_DATABASE_URL=postgresql://assistant:assistant@127.0.0.1:5432/assistant pnpm test
  */
 const url = process.env.TEST_DATABASE_URL;
 
@@ -121,7 +121,7 @@ describe(
       const usage = new UsageStore(pool);
       await usage.record({ sessionId: session, taskId: "t", channel: "cli" }, [
         [
-          "burmalda-main",
+          "assistant-main",
           {
             calls: 2,
             promptTokens: 100,
@@ -133,7 +133,7 @@ describe(
       ]);
       const rows = await usage.daily(1);
       assert.ok(
-        rows.some((r) => r.model === "burmalda-main" && r.promptTokens >= 100),
+        rows.some((r) => r.model === "assistant-main" && r.promptTokens >= 100),
       );
     });
   },

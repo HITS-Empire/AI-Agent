@@ -1,6 +1,8 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
-import { isEnoent } from "../fs/paths";
+import { isEnoent, isOutside, isSecretPath } from "../fs/paths";
+
+const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export interface SkillMeta {
   name: string;
@@ -41,32 +43,49 @@ export function parseSkillMarkdown(
 }
 
 /**
- * Найти `<dir>/<skill>/SKILL.md`. В промпт попадают только name и description.
- * Повтор имени (первый каталог в списке побеждает) пропускается.
+ * Найти `<dir>/<skill>/SKILL.md` с обязательными name и description
+ * При повторе имени используется первый каталог из списка
  */
 export async function discoverSkills(dirs: string[]): Promise<SkillMeta[]> {
   const found: SkillMeta[] = [];
   const seen = new Set<string>();
   for (const dir of dirs) {
+    let root;
     let entries;
     try {
-      entries = await readdir(dir, { withFileTypes: true });
+      root = await realpath(dir);
+      entries = await readdir(root, { withFileTypes: true });
     } catch (error) {
       if (isEnoent(error)) continue;
       throw error;
     }
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const skillPath = join(dir, entry.name, "SKILL.md");
+      if (
+        !entry.isDirectory() ||
+        entry.name.length > 64 ||
+        !SKILL_NAME.test(entry.name) ||
+        seen.has(entry.name)
+      ) {
+        continue;
+      }
+      let skillPath: string;
       let raw: string;
       try {
+        skillPath = await realpath(join(root, entry.name, "SKILL.md"));
+        if (isOutside(root, skillPath) || isSecretPath(skillPath)) continue;
         raw = await readFile(skillPath, "utf8");
       } catch (error) {
         if (isEnoent(error)) continue;
         throw error;
       }
-      const parsed = parseSkillMarkdown(raw, entry.name);
-      if (seen.has(parsed.name)) continue;
+      const parsed = parseSkillMarkdown(raw, "");
+      if (
+        parsed.name !== entry.name ||
+        !parsed.description ||
+        [...parsed.description].length > 1024
+      ) {
+        continue;
+      }
       seen.add(parsed.name);
       found.push({
         name: parsed.name,

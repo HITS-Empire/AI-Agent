@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { collectAgentsMd } from "./agentsMd";
 
 async function tempDir(): Promise<string> {
-  return mkdtemp(join(tmpdir(), "burmalda-agents-"));
+  return mkdtemp(join(tmpdir(), "assistant-agents-"));
 }
 
 test("AGENTS.md: от общего к частному, более глубокий позже", async () => {

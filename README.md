@@ -12,7 +12,7 @@
 - Node 22+ и pnpm 10 (`corepack enable` или `corepack pnpm@10.34.9 …`)
 - Docker: на macOS — [OrbStack](https://orbstack.dev) (`brew install orbstack`), он легче Docker Desktop
 - Подписка ChatGPT с Codex (Plus/Pro/Business) — только для работы с живой моделью. Без неё всё, кроме ответов модели,
-  работает на заглушке `burmalda-mock` (см. «Без подписки»)
+  работает на заглушке `assistant-mock` (см. «Без подписки»)
 
 ## Быстрый старт
 
@@ -54,21 +54,26 @@ docker compose restart litellm
 
 ### Без подписки
 
-В `.env` поставить `BURMALDA_MODEL_MAIN=burmalda-mock` и `BURMALDA_MODEL_FAST=burmalda-mock`:
+В `.env` поставить `ASSISTANT_MODEL_MAIN=assistant-mock` и `ASSISTANT_MODEL_FAST=assistant-mock`:
 шлюз отвечает фиксированным текстом и не ходит к провайдеру за ответами, сводками и извлечением фактов.
 Учёт, ключи, очередь, интерфейсы и логи работают как обычно. Сценарии с вызовами инструментов тестируются в коде
-через `FakeLlmClient` из `@burmalda/core`.
+через `FakeLlmClient` из `@assistant/core`.
 
 ### Ключ приложения с бюджетом
 
 ```bash
 curl -s http://127.0.0.1:4000/key/generate \
   -H "Authorization: Bearer $LITELLM_MASTER_KEY" -H "Content-Type: application/json" \
-  -d '{"key_alias":"burmalda-app","max_budget":20,"budget_duration":"30d","models":["burmalda-main","burmalda-fast","burmalda-embed"]}'
+  -d '{"key_alias":"assistant-app","max_budget":20,"budget_duration":"30d","models":["assistant-main","assistant-fast","assistant-embed"]}'
 ```
 
 Полученный ключ — в `LITELLM_API_KEY` в `.env`. Бюджет считается в «условных долларах» по ценам из `infra/litellm/config.yaml`.
-Для запуска без подписки выдайте ключ с моделями `["burmalda-mock","burmalda-embed"]`.
+Для запуска без подписки выдайте ключ с моделями `["assistant-mock","assistant-embed"]`.
+
+Если стенд уже развёрнут, сверьте параметры с `.env.example`. Текущие имена моделей и переменных — `assistant-*`
+и `ASSISTANT_*`. Для ключа с ограниченным списком моделей нужны текущие алиасы. У Compose теперь проект
+`assistant`. Для запуска рядом с прежним стендом задайте свободные порты и используйте отдельные настройки
+подключения к Postgres и Redis. История, расходы и трассировки прежнего стенда хранятся в его томах.
 
 ### Запуск
 

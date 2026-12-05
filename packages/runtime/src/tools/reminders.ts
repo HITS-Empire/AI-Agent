@@ -1,5 +1,5 @@
-import type { Tool } from "@burmalda/core";
-import type { ReminderStore } from "@burmalda/queue";
+import type { Tool } from "@assistant/core";
+import type { ReminderStore } from "@assistant/queue";
 
 export function reminderTools(store: ReminderStore): Tool[] {
   const create: Tool<{ text: string; at: string; cron?: string }> = {

@@ -35,7 +35,7 @@ export default tseslint.config(
     },
   },
   {
-    // Ядро по заданию пишется без библиотек: только node:* и свои модули (даже @burmalda/shared нельзя — он тянет pino)
+    // Ядро по заданию пишется без библиотек: только node:* и свои модули (даже @assistant/shared нельзя — он тянет pino)
     files: ["packages/core/src/**/*.ts"],
     rules: {
       "no-restricted-imports": [

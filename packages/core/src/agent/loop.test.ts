@@ -50,7 +50,7 @@ test("цикл: вызов инструмента → результат в ис
 
   const result = await runAgent({
     llm,
-    model: "burmalda-mock",
+    model: "assistant-mock",
     tools: registryWithEcho(log),
     messages,
     ctx: ctx(),

@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { ToolContext } from "@burmalda/core";
+import type { ToolContext } from "@assistant/core";
 import type {
   AliceAction,
   AliceClient,
   AliceHome,
-} from "@burmalda/integrations";
+} from "@assistant/integrations";
 import { aliceTools } from "./alice";
 
 const ctx: ToolContext = {

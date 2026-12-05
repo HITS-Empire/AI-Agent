@@ -18,7 +18,7 @@ export function tracedClient(
         "LLM",
         {
           "llm.model_name": request.model,
-          "burmalda.purpose": Array.isArray(tags)
+          "assistant.purpose": Array.isArray(tags)
             ? String(tags.at(-1))
             : undefined,
           "input.value": previewValue(request.messages.at(-1)),
@@ -31,7 +31,7 @@ export function tracedClient(
           "llm.token_count.prompt": response.usage?.prompt_tokens,
           "llm.token_count.completion": response.usage?.completion_tokens,
           "llm.token_count.total": response.usage?.total_tokens,
-          "burmalda.cost_usd": response.meta?.costUsd,
+          "assistant.cost_usd": response.meta?.costUsd,
           "output.value": previewValue(response.choices[0]?.message),
         });
         return response;

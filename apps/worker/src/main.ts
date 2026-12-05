@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { PROJECT_NAME, createLogger, loadConfig } from "@burmalda/shared";
+import { PROJECT_NAME, createLogger, loadConfig } from "@assistant/shared";
 import {
   AGENT_QUEUE,
   EventBus,
@@ -8,9 +8,9 @@ import {
   createReminderPublisher,
   createReminderWorker,
   ownerSession,
-} from "@burmalda/queue";
-import { createRuntimeFromConfig } from "@burmalda/runtime";
-import { stopAllSandboxes } from "@burmalda/sandbox";
+} from "@assistant/queue";
+import { createRuntimeFromConfig } from "@assistant/runtime";
+import { stopAllSandboxes } from "@assistant/sandbox";
 
 /**
  * Worker выполняет задачи агента и доставляет напоминания.
@@ -23,7 +23,7 @@ async function main(): Promise<void> {
   const { ownerId } = ownerSession();
 
   const bundle = await createRuntimeFromConfig(config, log, {
-    serviceName: "burmalda-worker",
+    serviceName: "assistant-worker",
     root: resolve(import.meta.dirname, "../../.."),
   });
   const bus = new EventBus(config.redisUrl);

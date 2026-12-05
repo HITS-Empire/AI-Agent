@@ -7,7 +7,7 @@ import {
   ToolRegistry,
   runAgent,
   type ChatMessage,
-} from "@burmalda/core";
+} from "@assistant/core";
 import { createTracing } from "./index";
 
 test("спаны агента уходят в OTel с атрибутами OpenInference и иерархией", async () => {
@@ -33,7 +33,7 @@ test("спаны агента уходят в OTel с атрибутами OpenI
       },
       { text: "готово", usage: { prompt_tokens: 50, completion_tokens: 3 } },
     ]),
-    model: "burmalda-mock",
+    model: "assistant-mock",
     tools,
     messages: [{ role: "user", content: "пингани" }],
     ctx: {
@@ -63,7 +63,7 @@ test("спаны агента уходят в OTel с атрибутами OpenI
   }
   assert.equal(
     agent.resource.attributes["openinference.project.name"],
-    "burmalda",
+    "assistant",
   );
 });
 
@@ -76,7 +76,7 @@ test("сводка при compaction — отдельный спан llm.chat п
   });
   const context = new ContextManager({
     llm: new FakeLlmClient([{ text: "- сводка" }]),
-    model: "burmalda-fast",
+    model: "assistant-fast",
     contextWindow: 600,
     compactAt: 0.5,
     keepRecent: 1,
@@ -95,7 +95,7 @@ test("сводка при compaction — отдельный спан llm.chat п
   const compaction = spans.find((s) => s.name === "context.compaction")!;
   const llm = spans.find((s) => s.name === "llm.chat")!;
   assert.equal(llm.parentSpanContext?.spanId, compaction.spanContext().spanId);
-  assert.equal(llm.attributes["llm.model_name"], "burmalda-fast");
-  assert.equal(llm.attributes["burmalda.purpose"], "compaction");
+  assert.equal(llm.attributes["llm.model_name"], "assistant-fast");
+  assert.equal(llm.attributes["assistant.purpose"], "compaction");
   await tracing.shutdown();
 });

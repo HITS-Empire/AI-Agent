@@ -2,27 +2,28 @@
 
 Все вызовы моделей ассистента — чат, tool calling, compaction, извлечение фактов, эмбеддинги — идут
 через LiteLLM Proxy (`http://127.0.0.1:4000`, конфиг `infra/litellm/config.yaml`). Код знает только
-алиасы `burmalda-*` и виртуальный ключ `LITELLM_API_KEY`; провайдеры, ключи провайдеров и цены живут
+алиасы `assistant-*` и виртуальный ключ `LITELLM_API_KEY`; провайдеры, ключи провайдеров и цены живут
 только в конфиге шлюза.
 
 ## Алиасы и где они используются
 
-| Алиас            | Провайдер                        | Где используется                                                      |
-| ---------------- | -------------------------------- | --------------------------------------------------------------------- |
-| `burmalda-main`  | `chatgpt/gpt-6.2-sol` (подписка) | цикл агента: ответы и tool calling (`runtime.ts`, `runAgent`)         |
-| `burmalda-fast`  | `chatgpt/gpt-6.1-terra`          | summary при compaction (`ContextManager`), извлечение фактов в память |
-| `burmalda-embed` | `ollama/bge-m3` (локально, 1024) | эмбеддинги долговременной памяти (`packages/memory`)                  |
-| `burmalda-mock`  | `mock_response`, без провайдера  | разработка и e2e без подписки (участник B, CI)                        |
+| Алиас             | Провайдер                        | Где используется                                                      |
+| ----------------- | -------------------------------- | --------------------------------------------------------------------- |
+| `assistant-main`  | `chatgpt/gpt-6.2-sol` (подписка) | цикл агента: ответы и tool calling (`runtime.ts`, `runAgent`)         |
+| `assistant-fast`  | `chatgpt/gpt-6.1-terra`          | summary при compaction (`ContextManager`), извлечение фактов в память |
+| `assistant-embed` | `ollama/bge-m3` (локально, 1024) | эмбеддинги долговременной памяти (`packages/memory`)                  |
+| `assistant-mock`  | `mock_response`, без провайдера  | разработка и e2e без подписки (участник B, CI)                        |
 
-Алиасы переопределяются через `BURMALDA_MODEL_MAIN/FAST/EMBED` (`packages/shared/src/config.ts`).
+Алиасы переопределяются через `ASSISTANT_MODEL_MAIN/FAST/EMBED` (`packages/shared/src/config.ts`).
+Чтобы переключить действующий ключ на новые имена, сначала добавьте в его список соответствующие модели `assistant-*`.
 
 ## Маршрутизация, ретраи, таймауты
 
-- **Fallback:** `burmalda-main` → `burmalda-fast` (`router_settings.fallbacks`), если основная модель
+- **Fallback:** `assistant-main` → `assistant-fast` (`router_settings.fallbacks`), если основная модель
   не ответила после ретраев шлюза (лимит подписки, 5xx, таймаут). Проверено вживую запросом с
   `mock_testing_fallbacks` (флаг включался временно): заголовки ответа
-  `x-litellm-model-group: burmalda-fast`, `x-litellm-attempted-fallbacks: 1`. Платный резерв
-  `burmalda-main-fallback` (OpenRouter/OpenAI) описан в конфиге закомментированным.
+  `x-litellm-model-group: assistant-fast`, `x-litellm-attempted-fallbacks: 1`. Платный резерв
+  `assistant-main-fallback` (OpenRouter/OpenAI) описан в конфиге закомментированным.
 - **Ретраи в шлюзе:** `num_retries: 2`, `timeout: 300` с.
 - **Ретраи в клиенте** (`packages/core/src/llm/gatewayClient.ts`): до 3 повторов с экспоненциальной
   паузой 1/2/4 с на 408, 409, 429, 5xx и сетевые ошибки; таймаут попытки 300 с; отмена через
@@ -45,8 +46,8 @@
 ## Логи и трейсы
 
 - Шлюз пишет spend-логи с промптами в Postgres (`store_prompts_in_spend_logs`) и спаны в Phoenix
-  (проект `burmalda-gateway`, callback `arize_phoenix`).
-- Приложение пишет свои спаны в проект `burmalda` (задача → шаги → вызовы модели и инструментов,
+  (проект `assistant-gateway`, callback `arize_phoenix`).
+- Приложение пишет свои спаны в проект `assistant` (задача → шаги → вызовы модели и инструментов,
   включая compaction) и JSON-логи с `traceId` задачи.
 
 ## Обход шлюза невозможен

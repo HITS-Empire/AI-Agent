@@ -1,11 +1,11 @@
-import type { Tool } from "@burmalda/core";
+import type { Tool } from "@assistant/core";
 import type {
   AliceAction,
   AliceCapability,
   AliceClient,
   AliceHome,
   AliceValue,
-} from "@burmalda/integrations";
+} from "@assistant/integrations";
 
 const NOT_CONNECTED =
   "Умный дом Алисы не подключён: в .env нет YANDEX_IOT_TOKEN (права iot:view и iot:control).";

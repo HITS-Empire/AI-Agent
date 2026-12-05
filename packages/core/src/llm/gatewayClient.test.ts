@@ -15,7 +15,7 @@ function jsonResponse(
 
 const okChat = {
   id: "x",
-  model: "burmalda-main",
+  model: "assistant-main",
   choices: [
     {
       index: 0,
@@ -40,7 +40,7 @@ test("chat: шлёт запрос в шлюз с виртуальным ключ
   });
 
   const response = await client.chat({
-    model: "burmalda-main",
+    model: "assistant-main",
     messages: [{ role: "user", content: "hi" }],
   });
   assert.equal(calls[0]!.url, "http://gw:4000/v1/chat/completions");
@@ -116,7 +116,7 @@ test("embed: возвращает векторы в порядке входа", 
     fetchImpl: async (url, init) => {
       assert.equal(String(url), "http://gw/v1/embeddings");
       assert.deepEqual(JSON.parse(String(init!.body)), {
-        model: "burmalda-embed",
+        model: "assistant-embed",
         input: ["a", "b"],
       });
       return jsonResponse({
@@ -127,7 +127,7 @@ test("embed: возвращает векторы в порядке входа", 
       });
     },
   });
-  assert.deepEqual(await client.embed(["a", "b"], "burmalda-embed"), [
+  assert.deepEqual(await client.embed(["a", "b"], "assistant-embed"), [
     [1],
     [2],
   ]);
@@ -139,7 +139,7 @@ test("keyInfo: читает расход и бюджет ключа", async () =
     apiKey: "k",
     fetchImpl: async () =>
       jsonResponse({
-        info: { spend: 1.5, max_budget: 20, models: ["burmalda-main"] },
+        info: { spend: 1.5, max_budget: 20, models: ["assistant-main"] },
       }),
   });
   const info = await client.keyInfo();
@@ -170,7 +170,7 @@ test("превышение бюджета (422 budget_exceeded) — понятн
   });
   await assert.rejects(
     client.chat({
-      model: "burmalda-fast",
+      model: "assistant-fast",
       messages: [{ role: "user", content: "x" }],
     }),
     (error: unknown) => {

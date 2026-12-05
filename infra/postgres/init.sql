@@ -1,8 +1,8 @@
 -- Выполняется один раз при первом старте пустого тома postgres.
--- Отдельные базы: litellm (ключи, spend logs шлюза) и burmalda (память, сессии, задачи).
+-- Отдельные базы: litellm (ключи, spend logs шлюза) и assistant (память, сессии, задачи).
 CREATE DATABASE litellm;
-CREATE DATABASE burmalda;
+CREATE DATABASE assistant;
 
-\connect burmalda
+\connect assistant
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;

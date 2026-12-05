@@ -5,7 +5,7 @@ general:
 
 server:
   # Только локальный инстанс на 127.0.0.1. Не секрет внешнего сервиса.
-  secret_key: "burmalda-local-only"
+  secret_key: "assistant-local-only"
   limiter: false
   image_proxy: false
 

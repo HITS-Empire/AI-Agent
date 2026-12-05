@@ -1,5 +1,3 @@
-import { PROJECT_NAME } from "@burmalda/shared";
-
 export interface PromptParts {
   now: Date;
   timeZone?: string;
@@ -24,7 +22,7 @@ export function buildSystemPrompt(parts: PromptParts): string {
   }).format(parts.now);
 
   const sections: string[] = [
-    `Ты — «${PROJECT_NAME}». Помогай владельцу, отвечай по-русски, коротко и по делу.
+    `Ты помогаешь владельцу с его задачами. Отвечай по-русски, коротко и по делу.
 Сначала думай, нужен ли инструмент; если нужен — вызывай, не выдумывай результаты. Не знаешь — скажи.
 Сейчас ${date} (${timeZone}). Все даты и время владельцу — в этом часовом поясе.
 Канал: ${parts.channel ?? "cli"}. Сессия общая для всех каналов: разговор мог начаться в другом интерфейсе.

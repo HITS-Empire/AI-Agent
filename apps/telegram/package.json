@@ -1,5 +1,5 @@
 {
-  "name": "@burmalda/telegram",
+  "name": "@assistant/telegram",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -8,8 +8,8 @@
     "start": "tsx --env-file-if-exists=../../.env src/main.ts"
   },
   "dependencies": {
-    "@burmalda/queue": "workspace:*",
-    "@burmalda/shared": "workspace:*",
+    "@assistant/queue": "workspace:*",
+    "@assistant/shared": "workspace:*",
     "telegraf": "^4.16.3"
   }
 }

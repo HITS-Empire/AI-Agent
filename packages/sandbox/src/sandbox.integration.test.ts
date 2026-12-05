@@ -20,7 +20,7 @@ function dockerOk(args: string[]): Promise<boolean> {
   });
 }
 
-const image = process.env.SANDBOX_IMAGE ?? "burmalda-sandbox:local";
+const image = process.env.SANDBOX_IMAGE ?? "assistant-sandbox:local";
 const dockerReady = await dockerOk(["info"]);
 const imageReady = dockerReady && (await dockerOk(["image", "inspect", image]));
 
@@ -32,14 +32,14 @@ test(
       (!imageReady && `нет образа ${image} (pnpm sandbox:build)`),
   },
   async () => {
-    const root = await mkdtemp(join(tmpdir(), "burmalda-sb-"));
-    const outside = join(tmpdir(), `burmalda-host-${Date.now()}`);
+    const root = await mkdtemp(join(tmpdir(), "assistant-sb-"));
+    const outside = join(tmpdir(), `assistant-host-${Date.now()}`);
     await writeFile(outside, "host-ok");
     await writeFile(join(root, ".env"), "TOKEN=secret");
     await writeFile(join(root, "keep.txt"), "keep");
     const subdirectory = join(root, "packages");
     await mkdir(subdirectory);
-    const projectImage = image === "burmalda-sandbox:local";
+    const projectImage = image === "assistant-sandbox:local";
     if (projectImage) {
       await mkdir(join(root, "apps"));
       await writeFile(

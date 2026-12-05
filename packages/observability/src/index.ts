@@ -12,7 +12,7 @@ import {
   type SpanExporter,
 } from "@opentelemetry/sdk-trace-base";
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
-import type { Attributes, Span, SpanKind, Tracer } from "@burmalda/core";
+import type { Attributes, Span, SpanKind, Tracer } from "@assistant/core";
 
 export interface TracingOptions {
   serviceName: string;
@@ -44,7 +44,7 @@ export function createTracing(options: TracingOptions): Tracing {
   const provider = new NodeTracerProvider({
     resource: resourceFromAttributes({
       "service.name": options.serviceName,
-      "openinference.project.name": options.projectName ?? "burmalda",
+      "openinference.project.name": options.projectName ?? "assistant",
     }),
     spanProcessors: [
       options.simple
@@ -52,7 +52,7 @@ export function createTracing(options: TracingOptions): Tracing {
         : new BatchSpanProcessor(exporter),
     ],
   });
-  const otel = provider.getTracer("burmalda");
+  const otel = provider.getTracer("assistant");
 
   const tracer: Tracer = {
     startSpan(

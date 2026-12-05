@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import type { AgentEvent } from "@burmalda/shared";
+import type { AgentEvent } from "@assistant/shared";
 import {
   EventBus,
   createAgentQueue,
@@ -52,7 +52,7 @@ test(
   "задача из очереди возвращается событием в ту же сессию",
   { skip: !url && "нет TEST_REDIS_URL" },
   async () => {
-    const name = `burmalda-test-${randomUUID()}`;
+    const name = `assistant-test-${randomUUID()}`;
     const queue = createAgentQueue(url!, name);
     const bus = new EventBus(url!);
     const sessionId = `test:${randomUUID()}`;

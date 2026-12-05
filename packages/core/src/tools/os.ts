@@ -128,14 +128,23 @@ export function osInfoTool(shellName: string): Tool {
 
 export function listProcessesTool(options: {
   getRunner: (ctx: ToolContext) => CommandRunner | Promise<CommandRunner>;
+  host?: boolean;
 }): Tool {
   return {
     name: "list_processes",
     description:
-      "Короткий список процессов в той же среде, где выполняется shell (песочница или хост). Не больше 40 строк.",
+      "Короткий список процессов в той же среде, где выполняется shell. На хосте требуется подтверждение владельца. Не больше 40 строк.",
+    dangerous: options.host === true,
     parameters: { type: "object", properties: {}, required: [] },
     async execute(_args, ctx) {
       const runner = await options.getRunner(ctx);
+      if (runner.kind === "host" && !options.host) {
+        const approved = await ctx.requestApproval(
+          "Показать процессы на хосте?",
+        );
+        if (!approved)
+          throw new Error("владелец не подтвердил команду на хосте");
+      }
       const command = runner.shellName.startsWith("pwsh")
         ? "Get-Process | Select-Object -First 40 Id,ProcessName | Format-Table | Out-String -Width 120"
         : "ps -eo pid,comm | head -n 40";

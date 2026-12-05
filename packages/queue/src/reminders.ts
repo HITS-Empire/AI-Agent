@@ -186,7 +186,18 @@ export function createBullReminderStore(
     async list(sessionId) {
       await connect();
       const all = await redis.hgetall(hashKey(sessionId));
-      return Object.values(all).map((raw) => JSON.parse(raw) as ReminderRecord);
+      return Promise.all(
+        Object.values(all).map(async (raw) => {
+          const record = JSON.parse(raw) as ReminderRecord;
+          if (!record.cron) return record;
+          const scheduler = await queue.getJobScheduler(
+            record.repeatKey ?? record.id,
+          );
+          if (scheduler?.next)
+            record.nextAt = new Date(scheduler.next).toISOString();
+          return record;
+        }),
+      );
     },
 
     async cancel(sessionId, id) {
@@ -242,5 +253,5 @@ export function createReminderWorker(
 }
 
 function hashKey(sessionId: string): string {
-  return `burmalda:reminders:${sessionId}`;
+  return `assistant:reminders:${sessionId}`;
 }
