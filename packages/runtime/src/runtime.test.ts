@@ -375,7 +375,7 @@ test("compaction: старая часть заменяется сводкой и
   assert.ok(lastMain.messages.length <= 6);
 });
 
-test("compaction: длинные свежие результаты помещаются в окно, вызовы и ответы остаются связаны", async () => {
+test("compaction: длинные свежие результаты помещаются в окно, вызовы и ответы остаются связаны", async (t) => {
   const window = 32_000;
   const question = "Суммируй документы";
   const content = `Начало ${"пример ".repeat(2800)}Конец`;
@@ -432,6 +432,11 @@ test("compaction: длинные свежие результаты помеща�
     stored.map((message) => message.content),
     Array(5).fill(content),
   );
+  t.diagnostic(
+    `Оценка контекста — ${compaction!.tokensBefore} → ${compaction!.tokensAfter} токенов. Лимит — ${window}.`,
+  );
+  t.diagnostic(`Полных результатов инструментов в истории — ${stored.length}.`);
+  t.diagnostic(`Ответ агента — «${result.text}».`);
 });
 
 test("запрос больше окна отклоняется до вызова модели и не мешает следующей задаче", async () => {

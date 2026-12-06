@@ -24,6 +24,7 @@
     "test": "tsx --test \"packages/*/src/**/*.test.ts\" \"apps/*/src/**/*.test.ts\"",
     "check:core-deps": "node scripts/check-core-deps.mjs",
     "check:budget": "tsx --env-file=.env scripts/check-budget.ts",
+    "demo:compaction": "tsx --test --test-reporter=spec --test-name-pattern=\"длинные свежие результаты\" packages/runtime/src/runtime.test.ts",
     "build:alice": "node scripts/build-alice.mjs"
   },
   "devDependencies": {
