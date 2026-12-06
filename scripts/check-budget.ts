@@ -1,14 +1,24 @@
-// Живая проверка бюджетов шлюза: временный ключ с бюджетом $0.0005 → первый запрос проходит,
-// следующие шлюз отклоняет (budget_exceeded); ключ удаляется. Ключи не печатаются.
-// Запуск: corepack pnpm@10.34.9 exec tsx --env-file=.env scripts/check-budget.ts
+// Проверка бюджета на временном ключе с тестовым расходом и моделью-заглушкой
+// Запуск: corepack pnpm@10.34.9 run check:budget
+import { randomUUID } from "node:crypto";
 import process from "node:process";
-import { GatewayClient, GatewayError } from "../packages/core/src/index";
+import {
+  GatewayClient,
+  GatewayError,
+  type ChatRequest,
+} from "../packages/core/src/index";
 
-const base = process.env.LITELLM_BASE_URL ?? "http://127.0.0.1:4000";
+const base = (process.env.LITELLM_BASE_URL ?? "http://127.0.0.1:4000").replace(
+  /\/$/,
+  "",
+);
 const master = process.env.LITELLM_MASTER_KEY;
-const model = process.env.ASSISTANT_MODEL_FAST ?? "assistant-fast";
+const model = "assistant-mock";
+const maxBudget = 0.0005;
+const testSpend = 0.001;
 if (!master) throw new Error("нужен LITELLM_MASTER_KEY в .env");
 
+/** Вызывает управляющий API LiteLLM без вывода ключей */
 async function admin<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${base}${path}`, {
     method: "POST",
@@ -23,33 +33,32 @@ async function admin<T>(path: string, body: unknown): Promise<T> {
 }
 
 const { key } = await admin<{ key: string }>("/key/generate", {
-  key_alias: `budget-check-${Date.now()}`,
+  key_alias: `budget-check-${randomUUID()}`,
   models: [model],
-  max_budget: 0.0005,
+  max_budget: maxBudget,
 });
 const client = new GatewayClient({ baseUrl: base, apiKey: key, maxRetries: 0 });
-let rejected = 0;
+const request: ChatRequest = {
+  model,
+  messages: [{ role: "user", content: "Ответь: ок" }],
+};
+
 try {
-  for (let i = 1; i <= 3; i++) {
-    try {
-      const r = await client.chat({
-        model,
-        messages: [{ role: "user", content: "Ответь: ок" }],
-      });
-      console.log(`${i}: ok, стоимость $${r.meta?.costUsd ?? 0}`);
-    } catch (error) {
-      if (!(error instanceof GatewayError) || error.code !== "budget_exceeded")
-        throw error;
-      rejected++;
-      console.log(`${i}: отклонено шлюзом (${error.status} ${error.code})`);
-    }
-    await new Promise((r) => setTimeout(r, 2000));
+  await client.chat(request);
+  console.log("1: запрос в пределах бюджета принят");
+
+  await admin("/key/update", { key, spend: testSpend });
+  console.log(`Тестовый расход $${testSpend} при лимите $${maxBudget}`);
+
+  try {
+    await client.chat(request);
+    throw new Error("Шлюз принял запрос после превышения бюджета");
+  } catch (error) {
+    if (!(error instanceof GatewayError) || error.code !== "budget_exceeded")
+      throw error;
+    console.log(`2: отклонено шлюзом (${error.status} ${error.code})`);
   }
 } finally {
   await admin("/key/delete", { keys: [key] });
 }
-if (rejected === 0) {
-  console.error("Бюджет не сработал");
-  process.exit(1);
-}
-console.log("Бюджет соблюдается: запросы сверх лимита отклонены");
+console.log("Бюджет соблюдается. Временный ключ удалён");
