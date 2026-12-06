@@ -5,23 +5,23 @@
 #   https://docs.litellm.ai/docs/providers/chatgpt
 # Токены лежат в ./.secrets/chatgpt/auth.json (gitignore), логин — см. README, «Вход в ChatGPT».
 # Это ОТДЕЛЬНЫЙ логин, не ~/.codex/auth.json: refresh-токен одноразовый, общий файл сломал бы Codex CLI.
+# `LITELLM_CHAT_MODEL` в .env может выбрать Gemini для обоих чат-алиасов через Docker Compose.
 
 model_list:
   # Основная модель агента
   - model_name: assistant-main
     litellm_params:
-      model: chatgpt/gpt-6.2-sol
+      model: os.environ/LITELLM_MAIN_MODEL
     model_info:
       mode: chat
-      # Условная цена: у chatgpt/ нет цены в cost map, без неё spend = $0 и бюджеты не срабатывают.
-      # Это «внутренние доллары» для учёта и лимитов, а не реальные деньги.
+      # Условная цена для учёта и лимитов шлюза, включая провайдеры без цены в cost map.
       input_cost_per_token: 0.000002
       output_cost_per_token: 0.000008
 
   # Дешёвая модель: compaction, извлечение фактов в память, маршрутизация
   - model_name: assistant-fast
     litellm_params:
-      model: chatgpt/gpt-6.1-terra
+      model: os.environ/LITELLM_FAST_MODEL
     model_info:
       mode: chat
       input_cost_per_token: 0.0000005
@@ -61,7 +61,7 @@ model_list:
 router_settings:
   num_retries: 2
   timeout: 300
-  # Основная модель недоступна (лимит подписки, 5xx) → дешёвая модель той же подписки.
+  # Основной алиас недоступен → шлюз пробует быстрый алиас.
   # Платный резерв: раскомментировать assistant-main-fallback выше и добавить его в начало списка.
   fallbacks:
     - assistant-main: ["assistant-fast"]

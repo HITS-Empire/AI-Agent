@@ -62,6 +62,9 @@ services:
       LITELLM_OTEL_V2: "true"
       PHOENIX_COLLECTOR_HTTP_ENDPOINT: http://phoenix:6006/v1/traces
       PHOENIX_PROJECT_NAME: assistant-gateway
+      LITELLM_MAIN_MODEL: ${LITELLM_CHAT_MODEL:-chatgpt/gpt-6.2-sol}
+      LITELLM_FAST_MODEL: ${LITELLM_CHAT_MODEL:-chatgpt/gpt-6.1-terra}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
     ports:
