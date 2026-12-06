@@ -71,6 +71,7 @@ export function createAliceClient(options: AliceClientOptions): AliceClient {
     if (status === "error") {
       fail(`Алиса: ${text(record(payload).message) || "ошибка"}`);
     }
+    if (status !== "ok") fail("Алиса: API не подтвердил запрос.");
     return payload;
   }
 
@@ -277,4 +278,11 @@ function record(value: unknown): Record<string, unknown> {
 
 function text(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
+}
+
+export function aliceClientFromEnv(): AliceClient | undefined {
+  const token = process.env.YANDEX_IOT_TOKEN?.trim();
+  if (!token) return undefined;
+  const baseUrl = process.env.YANDEX_IOT_BASE_URL?.trim();
+  return createAliceClient(baseUrl ? { token, baseUrl } : { token });
 }

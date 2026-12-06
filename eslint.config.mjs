@@ -5,7 +5,15 @@ export default tseslint.config(
   eslint.configs.recommended,
   tseslint.configs.recommended,
   {
-    ignores: ["data", "dist", "build", "node_modules", "**/dist", ".secrets"],
+    ignores: [
+      "scripts/alice.mjs",
+      "data",
+      "dist",
+      "build",
+      "node_modules",
+      "**/dist",
+      ".secrets",
+    ],
   },
   {
     // Скрипты и сервисы на чистом JS (Node 22)

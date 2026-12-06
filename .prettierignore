@@ -7,3 +7,4 @@ data
 .secrets
 docs/ASSIGNMENT.md
 **/fixtures/*.html
+scripts/alice.mjs

@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "node scripts/check-core-deps.mjs && tsc -p tsconfig.json --noEmit && eslint . && prettier --check . && tsx --test \"packages/*/src/**/*.test.ts\" \"apps/*/src/**/*.test.ts\"",
+    "check": "node scripts/build-alice.mjs --check && node scripts/check-core-deps.mjs && tsc -p tsconfig.json --noEmit && eslint . && prettier --check . && tsx --test \"packages/*/src/**/*.test.ts\" \"apps/*/src/**/*.test.ts\"",
     "dev:worker": "pnpm --filter @assistant/worker dev",
     "dev:cli": "pnpm --filter @assistant/cli dev",
     "dev:telegram": "pnpm --filter @assistant/telegram dev",
@@ -23,11 +23,14 @@
     "sandbox:build": "docker compose --profile sandbox build sandbox",
     "test": "tsx --test \"packages/*/src/**/*.test.ts\" \"apps/*/src/**/*.test.ts\"",
     "check:core-deps": "node scripts/check-core-deps.mjs",
-    "check:budget": "tsx --env-file=.env scripts/check-budget.ts"
+    "check:budget": "tsx --env-file=.env scripts/check-budget.ts",
+    "build:alice": "node scripts/build-alice.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.5",
+    "dotenv": "16.6.1",
+    "esbuild": "0.28.2",
     "eslint": "^10.15.0",
     "prettier": "^3.10.1",
     "tsx": "^4.23.15",

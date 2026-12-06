@@ -20,9 +20,9 @@ import {
   InTimeSource,
   INTIME_DEFAULT_BASE_URL,
   INTIME_DEFAULT_GROUP_ID,
-  createAliceClient,
+  aliceClientFromEnv,
+  stationFromEnv,
   createCalDavCalendar,
-  type AliceClient,
   type ExternalScheduleSource,
   type PersonalCalendar,
 } from "@assistant/integrations";
@@ -40,7 +40,7 @@ import {
 import { createTracing, type Tracing } from "@assistant/observability";
 import type { AppConfig, Logger } from "@assistant/shared";
 import { AgentRuntime } from "./runtime";
-import { aliceTools } from "./tools/alice";
+import { aliceTools, stationPhraseTool } from "./tools/alice";
 import { calendarTools, scheduleTool } from "./tools/calendar";
 import { reminderTools } from "./tools/reminders";
 import { fetchUrlTool, webSearchTool } from "./tools/web";
@@ -129,6 +129,14 @@ export async function createRuntimeFromConfig(
   tools.register(shellTool({ getRunner }));
   tools.register(listProcessesTool({ getRunner }));
   for (const tool of aliceTools(aliceClientFromEnv())) tools.register(tool);
+  tools.register(
+    stationPhraseTool("alice_say", (text) => stationFromEnv().say(text)),
+  );
+  tools.register(
+    stationPhraseTool("alice_station_command", (text) =>
+      stationFromEnv().command(text),
+    ),
+  );
   tools.register(webSearchTool());
   tools.register(fetchUrlTool());
   const reminders = createBullReminderStore(config.redisUrl);
@@ -215,13 +223,6 @@ export async function createRuntimeFromConfig(
       await Promise.all([sessionPool.end(), pool.end()]);
     },
   };
-}
-
-function aliceClientFromEnv(): AliceClient | undefined {
-  const token = process.env.YANDEX_IOT_TOKEN?.trim();
-  if (!token) return undefined;
-  const baseUrl = process.env.YANDEX_IOT_BASE_URL?.trim();
-  return createAliceClient(baseUrl ? { token, baseUrl } : { token });
 }
 
 function calendarSources(): {

@@ -327,3 +327,27 @@ function required(value: string | undefined, name: string): string {
 function normalize(value: string): string {
   return value.trim().toLocaleLowerCase("ru-RU").replace(/\s+/g, " ");
 }
+
+export function stationPhraseTool(
+  name: "alice_say" | "alice_station_command",
+  send: (text: string) => Promise<{ accepted: boolean; entity_id: string }>,
+): Tool<{ text: string }> {
+  return {
+    name,
+    description:
+      name === "alice_station_command"
+        ? "Передать Яндекс Станции просьбу для выполнения как голосовой команды, например включить музыку, пропустить трек или поставить таймер. Текст — сама команда владельца."
+        : "Произнести заданный текст на выбранной Яндекс Станции через Home Assistant. Передай точную фразу владельца.",
+    parameters: {
+      type: "object",
+      properties: { text: { type: "string", minLength: 1 } },
+      required: ["text"],
+    },
+    dangerous: true,
+    async execute({ text }) {
+      if (typeof text !== "string" || !text.trim())
+        throw new Error("Нужен текст для колонки.");
+      return JSON.stringify(await send(text));
+    },
+  };
+}
